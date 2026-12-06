@@ -1,5 +1,6 @@
 package cbd.order_tracker.controller;
 
+import jakarta.validation.Valid;
 import cbd.order_tracker.model.dto.request.BannerReqDto;
 import cbd.order_tracker.model.dto.response.BannerResDto;
 import cbd.order_tracker.service.BannerService;
@@ -20,12 +21,12 @@ public class BannersController {
     private final BannerService bannerService;
 
     @PostMapping("/create")
-    public ResponseEntity<BannerResDto> createBanner(@RequestBody BannerReqDto bannerReqDto) {
+    public ResponseEntity<BannerResDto> createBanner(@Valid @RequestBody BannerReqDto bannerReqDto) {
         return new ResponseEntity<>(bannerService.createBanner(bannerReqDto), HttpStatus.OK);
     }
 
     @PutMapping("/edit/{id}")
-    public ResponseEntity<BannerResDto> editBanner(@PathVariable Long id, @RequestBody BannerReqDto bannerReqDto) {
+    public ResponseEntity<BannerResDto> editBanner(@PathVariable Long id, @Valid @RequestBody BannerReqDto bannerReqDto) {
         return new ResponseEntity<>(bannerService.editBanner(id, bannerReqDto), HttpStatus.OK);
     }
 
@@ -53,7 +54,7 @@ public class BannersController {
     @PostMapping("/publish/{id}")
     public ResponseEntity<BannerResDto> publish(
             @PathVariable Long id,
-            @RequestBody List<PageType> pages
+            @Valid @RequestBody List<PageType> pages
     ) {
         return ResponseEntity.ok(bannerService.publish(id, pages));
     }

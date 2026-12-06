@@ -1,14 +1,11 @@
-package cbd.order_tracker.model.dto;
+package cbd.order_tracker.model.dto.request;
 
-import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.PaymentMethod;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public class PaymentRequestDto {
-
-	private OrderRecord order;
 
 	private String payer; // For individual: name and surname, for legal entity: company name
 	private BigDecimal amount; // Amount in RSD
@@ -19,21 +16,12 @@ public class PaymentRequestDto {
 	public PaymentRequestDto() {
 	}
 
-	public PaymentRequestDto(OrderRecord order, String payer, BigDecimal amount, LocalDate paymentDate, PaymentMethod paymentMethod, String note) {
-		this.order = order;
+	public PaymentRequestDto(String payer, BigDecimal amount, LocalDate paymentDate, PaymentMethod paymentMethod, String note) {
 		this.payer = payer;
 		this.amount = amount;
 		this.paymentDate = paymentDate;
 		this.paymentMethod = paymentMethod;
 		this.note = note;
-	}
-
-	public OrderRecord getOrder() {
-		return order;
-	}
-
-	public void setOrder(OrderRecord order) {
-		this.order = order;
 	}
 
 	public String getPayer() {

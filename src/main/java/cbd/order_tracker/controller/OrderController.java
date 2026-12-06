@@ -1,15 +1,18 @@
 package cbd.order_tracker.controller;
 
-import cbd.order_tracker.config.FeatureGuard;
-import cbd.order_tracker.exceptions.OrderNotFoundException;
-import cbd.order_tracker.model.*;
-import cbd.order_tracker.model.enums.Feature;
-import cbd.order_tracker.model.dto.*;
+import cbd.order_tracker.model.OrderExecutionStatus;
+import cbd.order_tracker.model.OrderPriority;
+import cbd.order_tracker.model.OrderStatus;
+import cbd.order_tracker.model.dto.request.*;
+import cbd.order_tracker.model.dto.response.*;
+import cbd.order_tracker.model.dto.request.ChangeStatusRequestDto;
 import cbd.order_tracker.model.dto.request.CombineExtensionsReqDto;
 import cbd.order_tracker.model.dto.request.EditPrintFilesUrlDto;
 import cbd.order_tracker.model.dto.request.EditShipmentInfoDto;
+import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.dto.response.OrderExtensionDto;
 import cbd.order_tracker.service.OrderService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +20,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -25,7 +27,6 @@ import java.util.Map;
 public class OrderController {
 
 	private final OrderService orderService;
-	private final FeatureGuard featureGuard;
 
 	@GetMapping("/get/{id}")
 	public ResponseEntity<OrderDTO> getOrderById(@PathVariable Long id) {
@@ -47,20 +48,12 @@ public class OrderController {
 			@RequestParam(required = true) Integer page,
 			@RequestParam(required = true) Integer perPage,
 			@RequestParam(required = false) List<OrderExecutionStatus> executionStatuses) {
-
-		// Apply default filter for executionStatuses if not provided
-		if (executionStatuses == null || executionStatuses.isEmpty()) {
-			executionStatuses = List.of(OrderExecutionStatus.ACTIVE, OrderExecutionStatus.PAUSED);
-		}
-
-		// Delegate to the service layer with all parameters
-		PageableResponse<OrderOverviewDto> response = orderService.fetchPageable(searchTerm, statuses, priorities, sortCriteria, sort, executionStatuses, page, perPage);
-
-		return new ResponseEntity<>(response, HttpStatus.OK);
+		// An empty executionStatuses filter defaults to ACTIVE + PAUSED in the service.
+		return ResponseEntity.ok(orderService.fetchPageable(searchTerm, statuses, priorities, sortCriteria, sort, executionStatuses, page, perPage));
 	}
 
 	@GetMapping("/payments/{id}")
-	public List<Payment> getPayments(@PathVariable Long id) {
+	public List<PaymentDto> getPayments(@PathVariable Long id) {
 		return orderService.getPayments(id);
 	}
 
@@ -76,34 +69,26 @@ public class OrderController {
 
 	@GetMapping("/track/{tenantSlug}/{trackingId}")
 	public ResponseEntity<OrderTrackingDTO> trackOrder(@PathVariable String tenantSlug, @PathVariable String trackingId) {
-		// Public order tracking belongs to the order-extension module.
-		featureGuard.requireFeatureBySlug(tenantSlug, Feature.ORDER_EXTENSION.getKey());
-		try {
-			OrderTrackingDTO trackingDTO = orderService.getOrderByTrackingId(tenantSlug, trackingId);
-			return ResponseEntity.ok(trackingDTO);
-		} catch (OrderNotFoundException e) {
-			return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
-		}
+		return ResponseEntity.ok(orderService.getOrderByTrackingId(tenantSlug, trackingId));
 	}
 
 	@PostMapping("/create")
-	public OrderDTO createOrder(@RequestBody OrderRecord order) {
+	public OrderDTO createOrder(@Valid @RequestBody OrderRequestDto order) {
 		return orderService.createOrder(order);
 	}
 
 	@PutMapping("/{id}")
-	public OrderDTO updateOrder(@PathVariable Long id, @RequestBody OrderRecord order) {
-		order.setId(id);
-		return orderService.updateOrder(order);
+	public OrderDTO updateOrder(@PathVariable Long id, @Valid @RequestBody OrderRequestDto order) {
+		return orderService.updateOrder(id, order);
 	}
 
 	@PutMapping("/changeExecutionStatus/{id}")
-	public OrderDTO changeExecutionStatus(@PathVariable Long id, @RequestBody ChangeExecutionStatusRequestDto request) {
+	public OrderDTO changeExecutionStatus(@PathVariable Long id, @Valid @RequestBody ChangeExecutionStatusRequestDto request) {
 		return orderService.changeExecutionStatus(id, request.getExecutionStatus(), request.getNote());
 	}
 
 	@PutMapping("/pause/{id}")
-	public OrderDTO pauseOrder(@PathVariable Long id, @RequestBody String pausingComment) {
+	public OrderDTO pauseOrder(@PathVariable Long id, @Valid @RequestBody String pausingComment) {
 		return orderService.pauseOrder(id, pausingComment);
 	}
 
@@ -112,25 +97,18 @@ public class OrderController {
 		return orderService.reactivateOrder(id);
 	}
 
-	// Updated changeStatus to accept optional fields via request body
 	@PostMapping("/changeStatus/{id}")
-	public OrderDTO changeStatus(@PathVariable Long id, @RequestBody Map<String, String> body) {
-		String closingComment = body.getOrDefault("closingComment", null);
-		String postalCode = body.getOrDefault("postalCode", null);
-		String postalService = body.getOrDefault("postalService", null);
-
-		String printFilesUrl = body.getOrDefault("printFilesUrl", null);
-
-		return orderService.changeStatus(id, closingComment, postalCode, postalService, printFilesUrl);
+	public OrderDTO changeStatus(@PathVariable Long id, @Valid @RequestBody ChangeStatusRequestDto body) {
+		return orderService.changeStatus(id, body.getClosingComment(), body.getPostalCode(), body.getPostalService(), body.getPrintFilesUrl());
 	}
 
 	@PostMapping("/addPayment/{id}")
-	public ResponseEntity<UpdatePaymentsResponse> addPayment(@PathVariable Long id, @RequestBody PaymentRequestDto payment) {
+	public ResponseEntity<UpdatePaymentsResponse> addPayment(@PathVariable Long id, @Valid @RequestBody PaymentRequestDto payment) {
 		return new ResponseEntity<>(orderService.addPayment(id, payment), HttpStatus.OK);
 	}
 
 	@PutMapping("/editPayment/{id}")
-	public ResponseEntity<UpdatePaymentsResponse> editPayment(@PathVariable Long id, @RequestBody Payment payment) {
+	public ResponseEntity<UpdatePaymentsResponse> editPayment(@PathVariable Long id, @Valid @RequestBody EditPaymentRequestDto payment) {
 		return new ResponseEntity<>(orderService.editPayment(id, payment), HttpStatus.OK);
 	}
 
@@ -140,18 +118,18 @@ public class OrderController {
 	}
 
 	@PutMapping("/editShipmentInfo/{id}")
-	public ResponseEntity<OrderDTO> editShipmentInfo(@PathVariable Long id, @RequestBody EditShipmentInfoDto dto) {
+	public ResponseEntity<OrderDTO> editShipmentInfo(@PathVariable Long id, @Valid @RequestBody EditShipmentInfoDto dto) {
 		return new ResponseEntity<>(orderService.editShipmentInfo(id, dto), HttpStatus.OK);
 	}
 
 	@PreAuthorize("hasAnyRole('company_admin','SUPERADMIN')")
 	@PutMapping("/editPrintFilesUrl/{id}")
-	public ResponseEntity<OrderDTO> editPrintFilesUrl(@PathVariable Long id, @RequestBody EditPrintFilesUrlDto dto) {
+	public ResponseEntity<OrderDTO> editPrintFilesUrl(@PathVariable Long id, @Valid @RequestBody EditPrintFilesUrlDto dto) {
 		return new ResponseEntity<>(orderService.editPrintFilesUrl(id, dto), HttpStatus.OK);
 	}
 
 	@PostMapping("/combineExtensions")
-	public ResponseEntity<OrderExtensionDto> combineExtensions(@RequestBody CombineExtensionsReqDto dto) {
+	public ResponseEntity<OrderExtensionDto> combineExtensions(@Valid @RequestBody CombineExtensionsReqDto dto) {
 		return new ResponseEntity<>(orderService.combineExtensions(dto), HttpStatus.OK);
 	}
 

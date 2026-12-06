@@ -1,7 +1,7 @@
 package cbd.order_tracker.controller;
 
-import cbd.order_tracker.model.User;
-import cbd.order_tracker.model.dto.RegisterUserDto;
+import cbd.order_tracker.model.dto.request.RegisterUserDto;
+import cbd.order_tracker.model.dto.response.UserDto;
 import cbd.order_tracker.model.dto.request.CreateTenantReqDto;
 import cbd.order_tracker.model.dto.response.TenantResDto;
 import cbd.order_tracker.service.PlatformService;
@@ -49,9 +49,8 @@ public class PlatformController {
 	}
 
 	@PostMapping("/tenants/{tenantId}/users")
-	public ResponseEntity<User> createUserForTenant(@PathVariable Long tenantId, @RequestBody RegisterUserDto dto) {
-		User user = platformService.createUserForTenant(tenantId, dto);
-		return ResponseEntity.ok(user);
+	public ResponseEntity<UserDto> createUserForTenant(@PathVariable Long tenantId, @Valid @RequestBody RegisterUserDto dto) {
+		return ResponseEntity.ok(platformService.createUserForTenant(tenantId, dto));
 	}
 
 	@PostMapping(value = "/tenants/{id}/logo", consumes = "multipart/form-data")

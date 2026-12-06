@@ -1,6 +1,6 @@
 package cbd.order_tracker.model.dto.request;
 
-import cbd.order_tracker.model.dto.SocialLinkDto;
+import cbd.order_tracker.model.dto.response.SocialLinkDto;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;

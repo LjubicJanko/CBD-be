@@ -1,9 +1,8 @@
 package cbd.order_tracker.controller;
 
-import cbd.order_tracker.config.FeatureGuard;
 import cbd.order_tracker.model.OrderExecutionStatus;
-import cbd.order_tracker.model.dto.OrderDTO;
-import cbd.order_tracker.model.dto.ChangeExecutionStatusRequestDto;
+import cbd.order_tracker.model.dto.response.OrderDTO;
+import cbd.order_tracker.model.dto.request.ChangeExecutionStatusRequestDto;
 import cbd.order_tracker.service.OrderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
@@ -22,7 +21,7 @@ import static org.mockito.Mockito.when;
 class OrderControllerExecutionStatusTest {
 
 	private final OrderService service = mock(OrderService.class);
-	private final OrderController controller = new OrderController(service, mock(FeatureGuard.class));
+	private final OrderController controller = new OrderController(service);
 
 	@Test
 	void changeExecutionStatusPassesBodyToTheServiceAndPropagatesDenial() {

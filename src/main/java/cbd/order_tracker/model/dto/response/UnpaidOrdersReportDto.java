@@ -1,6 +1,6 @@
 package cbd.order_tracker.model.dto.response;
 
-import cbd.order_tracker.model.dto.PageableResponse;
+import cbd.order_tracker.model.dto.response.PageableResponse;
 
 import java.util.List;
 

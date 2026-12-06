@@ -1,4 +1,4 @@
-package cbd.order_tracker.model.dto;
+package cbd.order_tracker.model.dto.response;
 
 import cbd.order_tracker.model.*;
 import lombok.AllArgsConstructor;
@@ -30,7 +30,7 @@ public class OrderDTO {
 	private String trackingId;
 	private List<OrderStatusHistoryDTO> statusHistory;
 
-	private List<Payment> payments;
+	private List<PaymentDto> payments;
 
 	private boolean isLegalEntity;
 

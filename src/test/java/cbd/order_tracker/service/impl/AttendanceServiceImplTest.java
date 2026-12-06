@@ -15,7 +15,7 @@ import cbd.order_tracker.model.dto.response.CheckOutResponseDto;
 import cbd.order_tracker.model.dto.response.CurrentSessionDto;
 import cbd.order_tracker.model.dto.response.ScanLocationDto;
 import cbd.order_tracker.model.dto.response.ScanResultDto;
-import cbd.order_tracker.util.ResourceNotFound;
+import cbd.order_tracker.exceptions.ResourceNotFound;
 import cbd.order_tracker.repository.AttendanceAuditLogRepository;
 import cbd.order_tracker.repository.AttendanceSessionRepository;
 import cbd.order_tracker.repository.TenantRepository;

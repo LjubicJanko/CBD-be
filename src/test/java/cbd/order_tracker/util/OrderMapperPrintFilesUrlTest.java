@@ -2,12 +2,13 @@ package cbd.order_tracker.util;
 
 import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.model.OrderRecord;
+import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.OrderStatusHistory;
 import cbd.order_tracker.model.Role;
-import cbd.order_tracker.model.dto.OrderDTO;
-import cbd.order_tracker.model.dto.OrderOverviewDto;
-import cbd.order_tracker.model.dto.OrderTrackingDTO;
+import cbd.order_tracker.model.dto.response.OrderDTO;
+import cbd.order_tracker.model.dto.response.OrderOverviewDto;
+import cbd.order_tracker.model.dto.response.OrderTrackingDTO;
 import cbd.order_tracker.model.dto.response.OrderExtensionDto;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,7 +39,7 @@ class OrderMapperPrintFilesUrlTest {
 	}
 
 	private static OrderRecord record() {
-		OrderRecord req = new OrderRecord();
+		OrderRequestDto req = new OrderRequestDto();
 		req.setName("Jersey");
 		req.setSalePrice(new BigDecimal("100"));
 		req.setAcquisitionCost(new BigDecimal("40"));
@@ -125,12 +126,9 @@ class OrderMapperPrintFilesUrlTest {
 	}
 
 	@Test
-	void orderRecordCopyConstructorDoesNotCopyPrintFilesUrl() {
-		OrderRecord source = record();
-		source.setPrintFilesUrl("https://example.com/x");
-
-		OrderRecord copy = new OrderRecord(source);
-
-		assertThat(copy.getPrintFilesUrl()).isNull();
+	void orderCreateAndUpdateBodyHasNoPrintFilesUrl() {
+		// The link is only set through changeStatus / editPrintFilesUrl, never through the order body.
+		assertThat(hasProperty(OrderRequestDto.class, "printFilesUrl")).isFalse();
+		assertThat(record().getPrintFilesUrl()).isNull();
 	}
 }

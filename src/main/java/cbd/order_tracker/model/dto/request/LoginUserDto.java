@@ -1,4 +1,4 @@
-package cbd.order_tracker.model.dto;
+package cbd.order_tracker.model.dto.request;
 
 public class LoginUserDto {
     private String username;
@@ -26,7 +26,6 @@ public class LoginUserDto {
     public String toString() {
         return "LoginUserDto{" +
                 "username='" + username + '\'' +
-                ", password='" + password + '\'' +
                 '}';
     }
 }

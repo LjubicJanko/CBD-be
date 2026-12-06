@@ -1,4 +1,7 @@
-package cbd.order_tracker.model;
+package cbd.order_tracker.model.dto.response;
+
+import cbd.order_tracker.model.Privilege;
+import cbd.order_tracker.model.Role;
 
 import java.util.Collection;
 import java.util.Set;

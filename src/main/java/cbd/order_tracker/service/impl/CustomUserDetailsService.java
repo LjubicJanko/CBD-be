@@ -1,4 +1,4 @@
-package cbd.order_tracker.service;
+package cbd.order_tracker.service.impl;
 
 import cbd.order_tracker.model.User;
 import cbd.order_tracker.repository.UserRepository;

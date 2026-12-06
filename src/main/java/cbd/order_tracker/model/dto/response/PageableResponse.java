@@ -1,4 +1,4 @@
-package cbd.order_tracker.model.dto;
+package cbd.order_tracker.model.dto.response;
 
 import java.util.List;
 

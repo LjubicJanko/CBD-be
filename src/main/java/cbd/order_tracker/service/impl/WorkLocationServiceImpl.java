@@ -16,7 +16,7 @@ import cbd.order_tracker.repository.TenantRepository;
 import cbd.order_tracker.repository.WorkLocationRepository;
 import cbd.order_tracker.service.WorkLocationService;
 import cbd.order_tracker.util.AttendanceMapper;
-import cbd.order_tracker.util.ResourceNotFound;
+import cbd.order_tracker.exceptions.ResourceNotFound;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.context.SecurityContextHolder;

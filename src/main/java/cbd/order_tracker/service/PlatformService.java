@@ -1,10 +1,10 @@
 package cbd.order_tracker.service;
 
-import cbd.order_tracker.model.Tenant;
-import cbd.order_tracker.model.User;
-import cbd.order_tracker.model.dto.RegisterUserDto;
+import cbd.order_tracker.model.dto.request.RegisterUserDto;
+import cbd.order_tracker.model.dto.response.UserDto;
 import cbd.order_tracker.model.dto.request.CreateTenantReqDto;
 import cbd.order_tracker.model.dto.request.UpdateOwnTenantReqDto;
+import cbd.order_tracker.model.dto.response.TenantLogoDto;
 import cbd.order_tracker.model.dto.response.TenantPublicDto;
 import cbd.order_tracker.model.dto.response.TenantResDto;
 import org.springframework.web.multipart.MultipartFile;
@@ -25,7 +25,7 @@ public interface PlatformService {
 
 	void deactivateTenant(Long id);
 
-	User createUserForTenant(Long tenantId, RegisterUserDto dto);
+	UserDto createUserForTenant(Long tenantId, RegisterUserDto dto);
 
 	TenantResDto uploadLogo(Long tenantId, MultipartFile file);
 
@@ -33,5 +33,6 @@ public interface PlatformService {
 
 	TenantPublicDto getPublicTenant(String slug);
 
-	Tenant getTenantBySlug(String slug);
+	/** The active tenant's logo; 404 when the tenant is unknown/inactive or has no logo. */
+	TenantLogoDto getTenantLogo(String slug);
 }

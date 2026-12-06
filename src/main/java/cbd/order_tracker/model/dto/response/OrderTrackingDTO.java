@@ -1,4 +1,4 @@
-package cbd.order_tracker.model.dto;
+package cbd.order_tracker.model.dto.response;
 
 import cbd.order_tracker.model.ContactInfo;
 import cbd.order_tracker.model.OrderRecord;

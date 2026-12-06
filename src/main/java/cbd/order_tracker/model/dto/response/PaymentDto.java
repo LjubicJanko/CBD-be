@@ -1,8 +1,9 @@
-package cbd.order_tracker.model.dto;
+package cbd.order_tracker.model.dto.response;
 
 import cbd.order_tracker.model.Payment;
 import cbd.order_tracker.model.PaymentMethod;
 import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -10,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @AllArgsConstructor
+@NoArgsConstructor
 @Getter
 @Setter
 public class PaymentDto {

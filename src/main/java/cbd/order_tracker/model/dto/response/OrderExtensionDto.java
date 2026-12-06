@@ -1,7 +1,7 @@
 package cbd.order_tracker.model.dto.response;
 
 import cbd.order_tracker.model.*;
-import cbd.order_tracker.model.dto.OrderStatusHistoryDTO;
+import cbd.order_tracker.model.dto.response.OrderStatusHistoryDTO;
 import lombok.Data;
 
 import java.util.List;
@@ -15,7 +15,7 @@ public class OrderExtensionDto {
     private OrderExecutionStatus executionStatus;
     private String trackingId;
     private List<OrderStatusHistoryDTO> statusHistory;
-    private List<Payment> payments;
+    private List<PaymentDto> payments;
     private ContactInfo contactInfo;
     private Boolean extension;
     private List<String> aliasIds;
