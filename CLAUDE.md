@@ -98,3 +98,15 @@ Separate repo, deployed on Vercel. CORS configured for `localhost:5173` and Verc
 - These rules are enforced by `src/test/java/cbd/order_tracker/architecture/ArchitectureTest.java` (ArchUnit)
 - `contract/ApiContractTest` pins the request/response JSON of the main endpoints; if it fails, the API shape changed (update the frontend types too)
 - `MySqlStartupTest` runs all Flyway migrations on MySQL 8 (Testcontainers) with `ddl-auto=validate`: a new migration must match the entities
+
+## Feature pipeline (agents in `.claude/agents/`)
+When asked to "run the pipeline" (or to build a feature/fix "through the pipeline"), run these agents in order, one `docs/specs/<slug>/` per task:
+
+1. **specifier** — proposes a spec (including the API contract and migrations) and waits for explicit approval; only then writes `spec.md` + `<slug>.feature`. Never skip this gate.
+2. **coder** — implements the approved spec and writes JUnit tests from the Gherkin scenarios.
+3. **hardener** — mutation-tests coder's code against coder's tests; writes `hardening-report.md`. If mutations survive, send the gaps back to coder before moving on.
+4. **cleaner** — tidies the spec's files, behavior-preserving only.
+5. **qa** — compile, full test suite and package; writes `qa-report.md`. A failure goes back to coder.
+6. **reviewer** — reviews the diff against the spec, tenancy/privilege rules and these conventions; writes `review.md`. Must-fix findings go back to coder (then re-run qa and reviewer).
+
+Stop and tell the user at each hand-off that needs them: spec approval, new dependencies, unverified migrations (no Docker), and the final review verdict. If the feature also needs frontend changes, run CBD-fe's own pipeline (its `.claude/agents/`) with the same slug after this one, using coder's **Frontend impact** list.
