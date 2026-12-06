@@ -1,6 +1,6 @@
 package cbd.order_tracker.exceptions;
 
-import cbd.order_tracker.util.ResourceNotFound;
+import cbd.order_tracker.exceptions.ResourceNotFound;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.security.SignatureException;
 import org.slf4j.Logger;
@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AccountStatusException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -91,45 +92,55 @@ public class GlobalExceptionHandler {
 		return errorDetail;
 	}
 
-	@ExceptionHandler(Exception.class)
-	public ProblemDetail handleSecurityException(Exception exception) {
-		ProblemDetail errorDetail = null;
+	@ExceptionHandler(BadCredentialsException.class)
+	public ProblemDetail handleBadCredentials(BadCredentialsException exception) {
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(401), exception.getMessage());
+		errorDetail.setProperty("description", "The username or password is incorrect");
+		return errorDetail;
+	}
 
+	@ExceptionHandler(AuthenticationCredentialsNotFoundException.class)
+	public ProblemDetail handleMissingAuthentication(AuthenticationCredentialsNotFoundException exception) {
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(401), exception.getMessage());
+		errorDetail.setProperty("description", "Authentication is required");
+		return errorDetail;
+	}
+
+	@ExceptionHandler(AccountStatusException.class)
+	public ProblemDetail handleAccountStatus(AccountStatusException exception) {
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
+		errorDetail.setProperty("description", "The account is locked");
+		return errorDetail;
+	}
+
+	@ExceptionHandler(AccessDeniedException.class)
+	public ProblemDetail handleAccessDenied(AccessDeniedException exception) {
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
+		errorDetail.setProperty("description", "You are not authorized to access this resource");
+		return errorDetail;
+	}
+
+	@ExceptionHandler(SignatureException.class)
+	public ProblemDetail handleInvalidJwtSignature(SignatureException exception) {
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
+		errorDetail.setProperty("description", "The JWT signature is invalid");
+		return errorDetail;
+	}
+
+	@ExceptionHandler(ExpiredJwtException.class)
+	public ProblemDetail handleExpiredJwt(ExpiredJwtException exception) {
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(498), exception.getMessage());
+		errorDetail.setProperty("description", "The JWT token has expired");
+		return errorDetail;
+	}
+
+	/** Anything without a dedicated handler above is a bug: log it and answer 500. */
+	@ExceptionHandler(Exception.class)
+	public ProblemDetail handleUnexpected(Exception exception) {
 		// TODO send this to an observability tool
 		log.error("Unhandled exception", exception);
-
-		if (exception instanceof BadCredentialsException) {
-			errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(401), exception.getMessage());
-			errorDetail.setProperty("description", "The username or password is incorrect");
-
-			return errorDetail;
-		}
-
-		if (exception instanceof AccountStatusException) {
-			errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-			errorDetail.setProperty("description", "The account is locked");
-		}
-
-		if (exception instanceof AccessDeniedException) {
-			errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-			errorDetail.setProperty("description", "You are not authorized to access this resource");
-		}
-
-		if (exception instanceof SignatureException) {
-			errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(403), exception.getMessage());
-			errorDetail.setProperty("description", "The JWT signature is invalid");
-		}
-
-		if (exception instanceof ExpiredJwtException) {
-			errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(498), exception.getMessage());
-			errorDetail.setProperty("description", "The JWT token has expired");
-		}
-
-		if (errorDetail == null) {
-			errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(500), exception.getMessage());
-			errorDetail.setProperty("description", "Unknown internal server error.");
-		}
-
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(500), exception.getMessage());
+		errorDetail.setProperty("description", "Unknown internal server error.");
 		return errorDetail;
 	}
 }

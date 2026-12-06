@@ -8,7 +8,7 @@ Spring Boot 3.3.3 REST API (Java 17) for a custom order management system. Track
 ./mvnw spring-boot:run          # run locally
 ./mvnw clean package             # build JAR
 ./mvnw clean package -DskipTests # build without tests
-./mvnw test                      # run tests
+./mvnw test                      # run tests (MySqlStartupTest needs Docker; skipped without it)
 ```
 
 Docker:
@@ -91,3 +91,10 @@ Separate repo, deployed on Vercel. CORS configured for `localhost:5173` and Verc
 - Service layer uses interface + impl pattern (e.g., `OrderService` / `OrderServiceImpl`)
 - Mappers live in `util/` package
 - Entities use Lombok `@Data`; some older entities (Role, User) have manual getters/setters
+- Request bodies and responses are DTOs in `model/dto/request` and `model/dto/response`; never entities or `Map`s
+- Controllers only delegate to service interfaces: no repositories, try/catch, security plumbing or tenant-context writes
+- Exceptions live in `exceptions/` and are mapped to HTTP statuses only by `GlobalExceptionHandler`
+- Service methods that write are `@Transactional` (Spring's annotation); every `@RequestBody` has `@Valid`
+- These rules are enforced by `src/test/java/cbd/order_tracker/architecture/ArchitectureTest.java` (ArchUnit)
+- `contract/ApiContractTest` pins the request/response JSON of the main endpoints; if it fails, the API shape changed (update the frontend types too)
+- `MySqlStartupTest` runs all Flyway migrations on MySQL 8 (Testcontainers) with `ddl-auto=validate`: a new migration must match the entities

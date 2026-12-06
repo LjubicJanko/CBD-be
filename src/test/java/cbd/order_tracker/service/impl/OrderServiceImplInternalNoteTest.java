@@ -1,10 +1,12 @@
 package cbd.order_tracker.service.impl;
 
+import cbd.order_tracker.config.FeatureGuard;
 import cbd.order_tracker.config.TenantContext;
+import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.Role;
 import cbd.order_tracker.model.Tenant;
-import cbd.order_tracker.model.dto.OrderDTO;
+import cbd.order_tracker.model.dto.response.OrderDTO;
 import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
@@ -45,7 +47,7 @@ class OrderServiceImplInternalNoteTest {
 		userUtil = mock(UserUtil.class);
 		historyRepository = mock(OrderStatusHistoryRepository.class);
 		service = new OrderServiceImpl(userUtil, orderRepository, mock(PaymentRepository.class),
-				historyRepository, tenantRepository);
+				historyRepository, tenantRepository, mock(FeatureGuard.class));
 		tenant = new Tenant("CBD", "cbd");
 		tenant.setId(TENANT_ID);
 		TenantContext.setSuperadmin(false);
@@ -64,9 +66,8 @@ class OrderServiceImplInternalNoteTest {
 		when(userUtil.getCurrentUserRoles()).thenReturn(Set.of(new Role(roleName)));
 	}
 
-	private static OrderRecord incoming(String name, String note, Boolean internalNote) {
-		OrderRecord o = new OrderRecord();
-		o.setId(ORDER_ID);
+	private static OrderRequestDto incoming(String name, String note, Boolean internalNote) {
+		OrderRequestDto o = new OrderRequestDto();
 		o.setName(name);
 		o.setNote(note);
 		o.setInternalNote(internalNote);
@@ -136,7 +137,7 @@ class OrderServiceImplInternalNoteTest {
 		currentRole("company_admin");
 		stored("A", "Old", false);
 
-		service.updateOrder(incoming("A", "New", true));
+		service.updateOrder(ORDER_ID, incoming("A", "New", true));
 
 		OrderRecord saved = savedRecord();
 		assertThat(saved.getNote()).isEqualTo("New");
@@ -148,7 +149,7 @@ class OrderServiceImplInternalNoteTest {
 		currentRole("company_admin");
 		stored("A", "Old", true);
 
-		service.updateOrder(incoming("A", "New", false));
+		service.updateOrder(ORDER_ID, incoming("A", "New", false));
 
 		OrderRecord saved = savedRecord();
 		assertThat(saved.getNote()).isEqualTo("New");
@@ -160,7 +161,7 @@ class OrderServiceImplInternalNoteTest {
 		currentRole("company_admin");
 		stored("A", "Old", true);
 
-		service.updateOrder(incoming("A", "New", null));
+		service.updateOrder(ORDER_ID, incoming("A", "New", null));
 
 		OrderRecord saved = savedRecord();
 		assertThat(saved.getNote()).isEqualTo("New");
@@ -172,7 +173,7 @@ class OrderServiceImplInternalNoteTest {
 		currentRole("company_admin");
 		stored("A", "Old", false);
 
-		service.updateOrder(incoming("A", "New", null));
+		service.updateOrder(ORDER_ID, incoming("A", "New", null));
 
 		OrderRecord saved = savedRecord();
 		assertThat(saved.getNote()).isEqualTo("New");
@@ -184,7 +185,7 @@ class OrderServiceImplInternalNoteTest {
 		currentRole("manufacturer");
 		stored("A", "Secret", true);
 
-		OrderDTO dto = service.updateOrder(incoming("B", "Hacked", false));
+		OrderDTO dto = service.updateOrder(ORDER_ID, incoming("B", "Hacked", false));
 
 		OrderRecord saved = savedRecord();
 		assertThat(saved.getNote()).isEqualTo("Secret");
@@ -199,7 +200,7 @@ class OrderServiceImplInternalNoteTest {
 		currentRole("manager");
 		stored("A", "Old", false);
 
-		OrderDTO dto = service.updateOrder(incoming("A", "New", true));
+		OrderDTO dto = service.updateOrder(ORDER_ID, incoming("A", "New", true));
 
 		OrderRecord saved = savedRecord();
 		assertThat(saved.getNote()).isEqualTo("New");

@@ -1,6 +1,6 @@
 package cbd.order_tracker.model;
 
-import cbd.order_tracker.model.dto.PaymentRequestDto;
+import cbd.order_tracker.model.dto.request.PaymentRequestDto;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 

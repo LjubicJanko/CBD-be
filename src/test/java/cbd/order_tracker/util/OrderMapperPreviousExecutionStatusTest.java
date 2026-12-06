@@ -4,7 +4,7 @@ import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderHistoryEventType;
 import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.OrderStatusHistory;
-import cbd.order_tracker.model.dto.OrderStatusHistoryDTO;
+import cbd.order_tracker.model.dto.response.OrderStatusHistoryDTO;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;

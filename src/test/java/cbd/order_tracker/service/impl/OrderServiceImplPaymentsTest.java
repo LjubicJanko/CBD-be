@@ -1,13 +1,16 @@
 package cbd.order_tracker.service.impl;
 
+import cbd.order_tracker.config.FeatureGuard;
 import cbd.order_tracker.config.TenantContext;
+import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.Payment;
+import cbd.order_tracker.model.dto.request.EditPaymentRequestDto;
 import cbd.order_tracker.model.PaymentMethod;
 import cbd.order_tracker.model.Role;
 import cbd.order_tracker.model.Tenant;
-import cbd.order_tracker.model.dto.PaymentRequestDto;
-import cbd.order_tracker.model.dto.UpdatePaymentsResponse;
+import cbd.order_tracker.model.dto.request.PaymentRequestDto;
+import cbd.order_tracker.model.dto.response.UpdatePaymentsResponse;
 import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
@@ -55,7 +58,7 @@ class OrderServiceImplPaymentsTest {
         UserUtil userUtil = mock(UserUtil.class);
         OrderStatusHistoryRepository historyRepository = mock(OrderStatusHistoryRepository.class);
         service = new OrderServiceImpl(userUtil, orderRepository, paymentRepository, historyRepository,
-                mock(TenantRepository.class));
+                mock(TenantRepository.class), mock(FeatureGuard.class));
         tenant = new Tenant("CBD", "cbd");
         tenant.setId(TENANT_ID);
         TenantContext.setSuperadmin(false);
@@ -70,9 +73,8 @@ class OrderServiceImplPaymentsTest {
         TenantContext.clear();
     }
 
-    private static OrderRecord incoming(String salePrice, String acquisitionCost, boolean legalEntity) {
-        OrderRecord o = new OrderRecord();
-        o.setId(ORDER_ID);
+    private static OrderRequestDto incoming(String salePrice, String acquisitionCost, boolean legalEntity) {
+        OrderRequestDto o = new OrderRequestDto();
         o.setName("A");
         o.setSalePrice(new BigDecimal(salePrice));
         o.setAcquisitionCost(new BigDecimal(acquisitionCost));
@@ -97,7 +99,7 @@ class OrderServiceImplPaymentsTest {
     }
 
     private static PaymentRequestDto paymentRequest(BigDecimal amount, LocalDate date) {
-        return new PaymentRequestDto(null, "Marko", amount, date, PaymentMethod.CASH, null);
+        return new PaymentRequestDto("Marko", amount, date, PaymentMethod.CASH, null);
     }
 
     private static Payment payment(Long id, String amount, LocalDate date) {
@@ -108,6 +110,10 @@ class OrderServiceImplPaymentsTest {
         p.setPaymentDate(date);
         p.setPaymentMethod(PaymentMethod.CASH);
         return p;
+    }
+
+    private static EditPaymentRequestDto paymentDto(Long id, String amount, LocalDate date) {
+        return new EditPaymentRequestDto(id, "Marko", amount == null ? null : new BigDecimal(amount), date, PaymentMethod.CASH, null);
     }
 
     /** Stored order with one existing payment of 100.00 (amountPaid 100.00). */
@@ -123,7 +129,7 @@ class OrderServiceImplPaymentsTest {
     void priceEditRecomputesTheStoredBalances() {
         stored("1000", "600", false, "400");
 
-        service.updateOrder(incoming("1500", "700", false));
+        service.updateOrder(ORDER_ID, incoming("1500", "700", false));
 
         OrderRecord saved = savedRecord();
         assertThat(saved.getSalePriceWithTax()).isEqualByComparingTo("1800.0000");
@@ -139,7 +145,7 @@ class OrderServiceImplPaymentsTest {
         // OrderMapper.toDto (pre-existing, out of scope) throws an NPE on a null amountPaid after the order
         // has already been saved, so only the saved entity is asserted here.
         try {
-            service.updateOrder(incoming("100", "40", false));
+            service.updateOrder(ORDER_ID, incoming("100", "40", false));
         } catch (NullPointerException expectedFromMapper) {
             // ignored on purpose
         }
@@ -151,7 +157,7 @@ class OrderServiceImplPaymentsTest {
     void legalEntityChangeDoesNotAlterTheStoredBalanceColumns() {
         stored("100", "40", false, "0");
 
-        service.updateOrder(incoming("100", "40", true));
+        service.updateOrder(ORDER_ID, incoming("100", "40", true));
 
         OrderRecord saved = savedRecord();
         assertThat(saved.isLegalEntity()).isTrue();
@@ -162,7 +168,7 @@ class OrderServiceImplPaymentsTest {
     @Test
     void recomputeIsConsistentWithThePaymentWritePaths() {
         stored("1000", "600", false, "400");
-        service.updateOrder(incoming("1500", "700", false));
+        service.updateOrder(ORDER_ID, incoming("1500", "700", false));
         OrderRecord updated = savedRecord();
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(updated));
 
@@ -196,7 +202,7 @@ class OrderServiceImplPaymentsTest {
     void editPaymentRejectsInvalidAmounts(String amount) {
         OrderRecord order = storedWithPayment();
 
-        assertThatThrownBy(() -> service.editPayment(ORDER_ID, payment(PAYMENT_ID, amount, LocalDate.parse("2026-09-05"))))
+        assertThatThrownBy(() -> service.editPayment(ORDER_ID, paymentDto(PAYMENT_ID, amount, LocalDate.parse("2026-09-05"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(AMOUNT_MESSAGE);
 
@@ -222,7 +228,7 @@ class OrderServiceImplPaymentsTest {
     void editPaymentRejectsANullPaymentDate() {
         OrderRecord order = storedWithPayment();
 
-        assertThatThrownBy(() -> service.editPayment(ORDER_ID, payment(PAYMENT_ID, "10.00", null)))
+        assertThatThrownBy(() -> service.editPayment(ORDER_ID, paymentDto(PAYMENT_ID, "10.00", null)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Payment date is required");
 

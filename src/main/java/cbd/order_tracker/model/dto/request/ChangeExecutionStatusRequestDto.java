@@ -1,4 +1,4 @@
-package cbd.order_tracker.model.dto;
+package cbd.order_tracker.model.dto.request;
 
 
 import cbd.order_tracker.model.OrderExecutionStatus;

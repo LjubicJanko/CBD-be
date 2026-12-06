@@ -2,10 +2,11 @@ package cbd.order_tracker.util;
 
 import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.model.OrderRecord;
+import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.Role;
-import cbd.order_tracker.model.dto.OrderDTO;
-import cbd.order_tracker.model.dto.OrderOverviewDto;
-import cbd.order_tracker.model.dto.OrderTrackingDTO;
+import cbd.order_tracker.model.dto.response.OrderDTO;
+import cbd.order_tracker.model.dto.response.OrderOverviewDto;
+import cbd.order_tracker.model.dto.response.OrderTrackingDTO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class OrderMapperInternalNoteTest {
 	}
 
 	private static OrderRecord record(String note, Boolean internalNote) {
-		OrderRecord req = new OrderRecord();
+		OrderRequestDto req = new OrderRequestDto();
 		req.setName("Jersey");
 		req.setSalePrice(new BigDecimal("100"));
 		req.setAcquisitionCost(new BigDecimal("40"));

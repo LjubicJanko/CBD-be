@@ -1,17 +1,14 @@
 package cbd.order_tracker.controller;
 
-import cbd.order_tracker.model.Tenant;
+import cbd.order_tracker.model.dto.response.TenantLogoDto;
 import cbd.order_tracker.model.dto.response.TenantPublicDto;
 import cbd.order_tracker.service.PlatformService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 
 @RestController
 @RequestMapping("/api/public")
@@ -27,15 +24,10 @@ public class PublicController {
 
 	@GetMapping("/tenants/{slug}/logo")
 	public ResponseEntity<byte[]> getTenantLogo(@PathVariable String slug) {
-		Tenant tenant = platformService.getTenantBySlug(slug);
-		byte[] bytes = tenant.getLogoBytes();
-		if (bytes == null || bytes.length == 0) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Logo not set");
-		}
-		String contentType = tenant.getLogoContentType() != null ? tenant.getLogoContentType() : MediaType.IMAGE_PNG_VALUE;
+		TenantLogoDto logo = platformService.getTenantLogo(slug);
 		return ResponseEntity.ok()
-				.header("Content-Type", contentType)
+				.header("Content-Type", logo.contentType())
 				.header("Cache-Control", "public, max-age=60")
-				.body(bytes);
+				.body(logo.bytes());
 	}
 }

@@ -1,10 +1,15 @@
-package cbd.order_tracker.model.dto;
+package cbd.order_tracker.model.dto.request;
+
+import jakarta.validation.constraints.NotBlank;
 
 
 public class ChangePasswordDto {
 
+	@NotBlank
 	private String username;
+	@NotBlank
 	private String oldPassword;
+	@NotBlank
 	private String newPassword;
 
 	// Getters and setters

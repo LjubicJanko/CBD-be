@@ -1,16 +1,20 @@
 package cbd.order_tracker.service.impl;
 
+import cbd.order_tracker.config.FeatureGuard;
 import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.config.TenantGuard;
 import cbd.order_tracker.exceptions.OrderNotFoundException;
 import cbd.order_tracker.exceptions.PaymentNotFoundException;
 import cbd.order_tracker.exceptions.TenantNotFoundException;
 import cbd.order_tracker.model.*;
-import cbd.order_tracker.model.dto.*;
+import cbd.order_tracker.model.dto.request.*;
+import cbd.order_tracker.model.dto.response.*;
 import cbd.order_tracker.model.dto.request.CombineExtensionsReqDto;
 import cbd.order_tracker.model.dto.request.EditPrintFilesUrlDto;
 import cbd.order_tracker.model.dto.request.EditShipmentInfoDto;
 import cbd.order_tracker.model.dto.request.OrderExtensionReqDto;
+import cbd.order_tracker.model.dto.request.OrderRequestDto;
+import cbd.order_tracker.model.enums.Feature;
 import cbd.order_tracker.model.dto.response.OrderExtensionDto;
 import cbd.order_tracker.repository.*;
 import cbd.order_tracker.service.OrderService;
@@ -35,6 +39,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -49,6 +54,7 @@ public class OrderServiceImpl implements OrderService {
 	private final PaymentRepository paymentRepository;
 	private final OrderStatusHistoryRepository statusHistoryRepository;
 	private final TenantRepository tenantRepository;
+	private final FeatureGuard featureGuard;
 
 	private OrderRecord findOrderForCurrentTenant(Long id) {
 		OrderRecord order = orderRepository.findById(id)
@@ -74,6 +80,29 @@ public class OrderServiceImpl implements OrderService {
 		return TenantContext.requireTenantId();
 	}
 
+	/** Active tenant by public slug, or 404. */
+	private Tenant findActiveTenantBySlug(String tenantSlug) {
+		return tenantRepository.findBySlug(tenantSlug.toLowerCase())
+				.filter(Tenant::isActive)
+				.orElseThrow(() -> new TenantNotFoundException("Tenant not found"));
+	}
+
+	/**
+	 * Runs a public (unauthenticated) order-extension action for the tenant named by the slug:
+	 * the tenant must be active and have the order-extension feature, and it is bound to
+	 * {@link TenantContext} for the duration of the action only.
+	 */
+	private <T> T inPublicExtensionTenant(String tenantSlug, Function<Tenant, T> action) {
+		Tenant tenant = findActiveTenantBySlug(tenantSlug);
+		TenantContext.setTenantId(tenant.getId());
+		try {
+			featureGuard.requireFeature(tenant, Feature.ORDER_EXTENSION.getKey());
+			return action.apply(tenant);
+		} finally {
+			TenantContext.clear();
+		}
+	}
+
 	private static void validatePayment(BigDecimal amount, LocalDate paymentDate) {
 		if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
 			throw new IllegalArgumentException("Payment amount must be greater than zero");
@@ -83,8 +112,9 @@ public class OrderServiceImpl implements OrderService {
 		}
 	}
 
+	@Transactional
 	@Override
-	public OrderDTO createOrder(OrderRecord order) {
+	public OrderDTO createOrder(OrderRequestDto order) {
 		OrderRecord newOrder = new OrderRecord(order);
 		Tenant tenant = tenantRepository.findById(tenantId())
 				.orElseThrow(() -> new TenantNotFoundException("Tenant not found"));
@@ -98,17 +128,21 @@ public class OrderServiceImpl implements OrderService {
 		return OrderMapper.toDto(orderRecord, new ArrayList<>(), roles);
 	}
 
+	@Transactional
 	@Override
-	public OrderExtensionDto createExtension(OrderExtensionReqDto orderExtensionReqDto, Tenant tenant) {
-		OrderRecord newOrder = new OrderRecord(orderExtensionReqDto);
-		newOrder.setTenant(tenant);
-		OrderRecord orderRecord = orderRepository.save(newOrder);
-		return OrderExtensionMapper.toDto(orderRecord);
+	public OrderExtensionDto createExtension(String tenantSlug, OrderExtensionReqDto orderExtensionReqDto) {
+		return inPublicExtensionTenant(tenantSlug, tenant -> {
+			OrderRecord newOrder = new OrderRecord(orderExtensionReqDto);
+			newOrder.setTenant(tenant);
+			OrderRecord orderRecord = orderRepository.save(newOrder);
+			return OrderExtensionMapper.toDto(orderRecord);
+		});
 	}
 
+	@Transactional
 	@Override
-	public OrderDTO updateOrder(OrderRecord order) {
-		OrderRecord orderRecord = findOrderForCurrentTenant(order.getId());
+	public OrderDTO updateOrder(Long id, OrderRequestDto order) {
+		OrderRecord orderRecord = findOrderForCurrentTenant(id);
 		orderRecord.setName(order.getName());
 		orderRecord.setDescription(order.getDescription());
 		Set<Role> roles = userUtil.getCurrentUserRoles();
@@ -135,7 +169,7 @@ public class OrderServiceImpl implements OrderService {
 		orderRecord.setPlannedEndingDate(order.getPlannedEndingDate());
 		orderRecord.setLegalEntity(order.isLegalEntity());
 
-		var history = getOrderStatusHistory(order.getId());
+		var history = getOrderStatusHistory(id);
 
 		return OrderMapper.toDto(orderRepository.save(orderRecord), history, roles);
 	}
@@ -163,11 +197,13 @@ public class OrderServiceImpl implements OrderService {
 		return OrderMapper.toDto(orderRecord, history, roles);
 	}
 
+	@Transactional
 	@Override
 	public OrderDTO pauseOrder(Long id, String pausingComment) {
 		return changeExecutionStatus(id, OrderExecutionStatus.PAUSED, pausingComment);
 	}
 
+	@Transactional
 	@Override
 	public OrderDTO reactivateOrder(Long id) {
 		return changeExecutionStatus(id, OrderExecutionStatus.ACTIVE, null);
@@ -205,7 +241,6 @@ public class OrderServiceImpl implements OrderService {
 	public UpdatePaymentsResponse addPayment(Long id, PaymentRequestDto payment) {
 		validatePayment(payment.getAmount(), payment.getPaymentDate());
 		OrderRecord orderRecord = findOrderForCurrentTenant(id);
-		payment.setOrder(orderRecord);
 		orderRecord.addPayment(payment);
 		orderRecord = orderRepository.save(orderRecord);
 
@@ -218,7 +253,7 @@ public class OrderServiceImpl implements OrderService {
 
 	@Transactional
 	@Override
-	public UpdatePaymentsResponse editPayment(Long orderId, Payment updatedPayment) {
+	public UpdatePaymentsResponse editPayment(Long orderId, EditPaymentRequestDto updatedPayment) {
 		validatePayment(updatedPayment.getAmount(), updatedPayment.getPaymentDate());
 		OrderRecord orderRecord = findOrderForCurrentTenant(orderId);
 		Payment existingPayment = orderRecord.getPayments().stream()
@@ -269,6 +304,7 @@ public class OrderServiceImpl implements OrderService {
 
 	}
 
+	@Transactional(readOnly = true)
 	@Override
 	public OrderDTO getOrderById(Long id) {
 		OrderRecord orderRecord = findOrderForCurrentTenant(id);
@@ -305,6 +341,7 @@ public class OrderServiceImpl implements OrderService {
 				orderDtos.getTotalElements(), orderDtos.getContent());
 	}
 
+	@Transactional(readOnly = true)
 	@Override
 	public List<OrderDTO> getAll(List<OrderStatus> statuses) {
 		Long tid = TenantContext.requireTenantId();
@@ -327,11 +364,12 @@ public class OrderServiceImpl implements OrderService {
 				.collect(Collectors.toList());
 	}
 
+	@Transactional(readOnly = true)
 	@Override
 	public OrderTrackingDTO getOrderByTrackingId(String tenantSlug, String trackingId) {
-		Tenant tenant = tenantRepository.findBySlug(tenantSlug.toLowerCase())
-				.filter(Tenant::isActive)
-				.orElseThrow(() -> new OrderNotFoundException("Order not found"));
+		Tenant tenant = findActiveTenantBySlug(tenantSlug);
+		// Public order tracking belongs to the order-extension module.
+		featureGuard.requireFeature(tenant, Feature.ORDER_EXTENSION.getKey());
 		Long tid = tenant.getId();
 		OrderRecord orderRecord = orderRepository.findByTrackingId(trackingId, tid)
 				.or(() -> orderRepository.findByAliasId(trackingId, tid))
@@ -341,6 +379,7 @@ public class OrderServiceImpl implements OrderService {
         return OrderMapper.toOrderTrackingDTO(orderRecord);
 	}
 
+	@Transactional
 	@Override
 	public void deleteOrder(Long id) {
 		OrderRecord order = findOrderForCurrentTenant(id);
@@ -348,11 +387,11 @@ public class OrderServiceImpl implements OrderService {
 		orderRepository.save(order);
 	}
 
-	@Override
-	public List<OrderStatusHistory> getOrderStatusHistory(Long orderId) {
+	private List<OrderStatusHistory> getOrderStatusHistory(Long orderId) {
 		return statusHistoryRepository.findByOrderId(orderId);
 	}
 
+	@Transactional(readOnly = true)
 	@Override
 	public PageableResponse<OrderOverviewDto> searchOrders(String searchTerm, Integer page, Integer perPage) {
 		Pageable pageRequest = PageRequest.of(page, perPage);
@@ -371,12 +410,14 @@ public class OrderServiceImpl implements OrderService {
 				orderRecords.getTotalElements(), orderOverviewDtos);
 	}
 
+	@Transactional(readOnly = true)
 	@Override
-	public List<Payment> getPayments(Long orderId) {
+	public List<PaymentDto> getPayments(Long orderId) {
 		findOrderForCurrentTenant(orderId);
-		return paymentRepository.findByOrderId(orderId);
+		return paymentRepository.findByOrderId(orderId).stream().map(PaymentMapper::toDto).toList();
 	}
 
+	@Transactional(readOnly = true)
 	@Override
 	public List<OrderStatusHistoryDTO> getHistory(Long orderId) {
 		findOrderForCurrentTenant(orderId);
@@ -385,8 +426,13 @@ public class OrderServiceImpl implements OrderService {
 		return OrderMapper.mapStatusHistory(history);
 	}
 
+	@Transactional
 	@Override
-	public OrderExtensionDto editExtension(String trackingId, OrderExtensionReqDto dto) {
+	public OrderExtensionDto editExtension(String tenantSlug, String trackingId, OrderExtensionReqDto dto) {
+		return inPublicExtensionTenant(tenantSlug, tenant -> applyExtensionEdit(trackingId, dto));
+	}
+
+	private OrderExtensionDto applyExtensionEdit(String trackingId, OrderExtensionReqDto dto) {
 		validateExtensionRequest(dto);
 
 		Long tid = tenantId();
@@ -429,8 +475,13 @@ public class OrderServiceImpl implements OrderService {
 		}
 	}
 
+	@Transactional
 	@Override
-	public OrderExtensionDto editContactInfo(String trackingId, ContactInfo contactInfo) {
+	public OrderExtensionDto editContactInfo(String tenantSlug, String trackingId, ContactInfo contactInfo) {
+		return inPublicExtensionTenant(tenantSlug, tenant -> applyContactInfoEdit(trackingId, contactInfo));
+	}
+
+	private OrderExtensionDto applyContactInfoEdit(String trackingId, ContactInfo contactInfo) {
 		Long tid = tenantId();
 		OrderRecord orderRecord = orderRepository.findByTrackingId(trackingId, tid)
 				.or(() -> orderRepository.findByAliasId(trackingId, tid))

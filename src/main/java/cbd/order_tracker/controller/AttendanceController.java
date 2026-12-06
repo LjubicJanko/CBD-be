@@ -1,6 +1,6 @@
 package cbd.order_tracker.controller;
 
-import cbd.order_tracker.model.dto.PageableResponse;
+import cbd.order_tracker.model.dto.response.PageableResponse;
 import cbd.order_tracker.model.dto.request.AttendanceAdminCreateRequest;
 import cbd.order_tracker.model.dto.request.AttendanceAdminPatchRequest;
 import cbd.order_tracker.model.dto.request.AttendanceCheckRequest;

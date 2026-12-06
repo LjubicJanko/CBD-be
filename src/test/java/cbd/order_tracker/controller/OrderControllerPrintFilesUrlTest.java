@@ -1,7 +1,7 @@
 package cbd.order_tracker.controller;
 
-import cbd.order_tracker.config.FeatureGuard;
-import cbd.order_tracker.model.dto.OrderDTO;
+import cbd.order_tracker.model.dto.response.OrderDTO;
+import cbd.order_tracker.model.dto.request.ChangeStatusRequestDto;
 import cbd.order_tracker.model.dto.request.EditPrintFilesUrlDto;
 import cbd.order_tracker.service.OrderService;
 import org.junit.jupiter.api.Test;
@@ -10,8 +10,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.lang.reflect.Method;
-import java.util.HashMap;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -48,17 +46,17 @@ class OrderControllerPrintFilesUrlTest {
 	// --- controller pass-through (mocked service) ---
 
 	private final OrderService service = mock(OrderService.class);
-	private final OrderController controller = new OrderController(service, mock(FeatureGuard.class));
+	private final OrderController controller = new OrderController(service);
 
 	@Test
 	void changeStatusPassesAllBodyValuesIncludingPrintFilesUrlToTheService() {
 		OrderDTO dto = new OrderDTO();
 		when(service.changeStatus(5L, "ready", "ABC123", "post", "https://example.com/f")).thenReturn(dto);
-		Map<String, String> body = new HashMap<>();
-		body.put("closingComment", "ready");
-		body.put("postalCode", "ABC123");
-		body.put("postalService", "post");
-		body.put("printFilesUrl", "https://example.com/f");
+		ChangeStatusRequestDto body = new ChangeStatusRequestDto();
+		body.setClosingComment("ready");
+		body.setPostalCode("ABC123");
+		body.setPostalService("post");
+		body.setPrintFilesUrl("https://example.com/f");
 
 		OrderDTO result = controller.changeStatus(5L, body);
 
@@ -68,14 +66,16 @@ class OrderControllerPrintFilesUrlTest {
 
 	@Test
 	void changeStatusPassesNullPrintFilesUrlWhenTheKeyIsAbsent() {
-		controller.changeStatus(5L, new HashMap<>());
+		controller.changeStatus(5L, new ChangeStatusRequestDto());
 
 		verify(service).changeStatus(5L, null, null, null, null);
 	}
 
 	@Test
 	void changeStatusPassesABlankPrintFilesUrlThroughUnchanged() {
-		controller.changeStatus(5L, Map.of("printFilesUrl", "   "));
+		ChangeStatusRequestDto body = new ChangeStatusRequestDto();
+		body.setPrintFilesUrl("   ");
+		controller.changeStatus(5L, body);
 
 		verify(service).changeStatus(5L, null, null, null, "   ");
 	}

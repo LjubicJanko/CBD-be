@@ -1,0 +1,475 @@
+package cbd.order_tracker.contract;
+
+import cbd.order_tracker.controller.AuthenticationController;
+import cbd.order_tracker.controller.OrderController;
+import cbd.order_tracker.controller.OrderExtensionController;
+import cbd.order_tracker.controller.PlatformController;
+import cbd.order_tracker.controller.ProfileController;
+import cbd.order_tracker.controller.PublicController;
+import cbd.order_tracker.controller.UserController;
+import cbd.order_tracker.exceptions.GlobalExceptionHandler;
+import cbd.order_tracker.exceptions.OrderNotFoundException;
+import cbd.order_tracker.model.ContactInfo;
+import cbd.order_tracker.model.OrderExecutionStatus;
+import cbd.order_tracker.model.OrderPriority;
+import cbd.order_tracker.model.OrderStatus;
+import cbd.order_tracker.model.PaymentMethod;
+import cbd.order_tracker.model.Privilege;
+import cbd.order_tracker.model.Role;
+import cbd.order_tracker.model.dto.request.ChangePasswordDto;
+import cbd.order_tracker.model.dto.request.EditPaymentRequestDto;
+import cbd.order_tracker.model.dto.request.LoginUserDto;
+import cbd.order_tracker.model.dto.request.OrderExtensionReqDto;
+import cbd.order_tracker.model.dto.request.OrderRequestDto;
+import cbd.order_tracker.model.dto.request.PaymentRequestDto;
+import cbd.order_tracker.model.dto.request.RegisterUserDto;
+import cbd.order_tracker.model.dto.response.LoginResponse;
+import cbd.order_tracker.model.dto.response.OrderDTO;
+import cbd.order_tracker.model.dto.response.OrderExtensionDto;
+import cbd.order_tracker.model.dto.response.OrderStatusHistoryDTO;
+import cbd.order_tracker.model.dto.response.OrderTrackingDTO;
+import cbd.order_tracker.model.dto.response.PaymentDto;
+import cbd.order_tracker.model.dto.response.PrivilegeDto;
+import cbd.order_tracker.model.dto.response.RoleDto;
+import cbd.order_tracker.model.dto.response.TenantLogoDto;
+import cbd.order_tracker.model.dto.response.UpdatePaymentsResponse;
+import cbd.order_tracker.model.dto.response.UserDto;
+import cbd.order_tracker.service.AuthenticationService;
+import cbd.order_tracker.service.OrderService;
+import cbd.order_tracker.service.PlatformService;
+import cbd.order_tracker.service.UserService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.ByteArrayHttpMessageConverter;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * HTTP contract of the main endpoints: the request JSON the frontend (CBD-fe) sends is bound
+ * to the right values, and each response has exactly the JSON properties it has today.
+ * A failing key-set assertion means an API shape change: update the frontend types with it.
+ *
+ * <p>Runs the real controllers, the real {@link GlobalExceptionHandler}, Bean Validation and a
+ * Jackson setup equal to Spring Boot's defaults; services are mocked and security filters are
+ * out of scope (covered by the controller guard tests).
+ */
+class ApiContractTest {
+
+	// Spring Boot's JacksonAutoConfiguration defaults: ISO dates, unknown properties ignored.
+	private final ObjectMapper mapper = Jackson2ObjectMapperBuilder.json()
+			.featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+			.build();
+
+	private OrderService orderService;
+	private AuthenticationService authenticationService;
+	private UserService userService;
+	private PlatformService platformService;
+	private MockMvc mvc;
+
+	@BeforeEach
+	void setup() {
+		orderService = mock(OrderService.class);
+		authenticationService = mock(AuthenticationService.class);
+		userService = mock(UserService.class);
+		platformService = mock(PlatformService.class);
+		mvc = MockMvcBuilders.standaloneSetup(
+						new OrderController(orderService),
+						new OrderExtensionController(orderService),
+						new AuthenticationController(authenticationService),
+						new UserController(userService),
+						new ProfileController(userService, authenticationService, platformService),
+						new PlatformController(platformService),
+						new PublicController(platformService))
+				.setControllerAdvice(new GlobalExceptionHandler())
+				.setMessageConverters(new ByteArrayHttpMessageConverter(), new MappingJackson2HttpMessageConverter(mapper))
+				.build();
+	}
+
+	// ---------------------------------------------------------------- fixtures
+
+	private static Role role() {
+		Privilege privilege = new Privilege("order-create");
+		privilege.setId(3L);
+		Role role = new Role("company_admin");
+		role.setId(2L);
+		role.setPrivileges(Set.of(privilege));
+		return role;
+	}
+
+	private static UserDto user() {
+		UserDto user = new UserDto();
+		user.setId(1);
+		user.setFullName("Ana Anic");
+		user.setUsername("ana");
+		user.setCreatedAt(LocalDateTime.parse("2026-12-01T10:15:30"));
+		user.setRoles(Set.of(new RoleDto(2L, "company_admin", Set.of(new PrivilegeDto(3L, "order-create")))));
+		return user;
+	}
+
+	private static PaymentDto payment() {
+		return new PaymentDto(5L, "Marko", new BigDecimal("12.50"), LocalDate.parse("2026-09-01"), PaymentMethod.CASH, "x");
+	}
+
+	private static ContactInfo contactInfo() {
+		ContactInfo ci = new ContactInfo();
+		ci.setFullName("Ana Anic");
+		ci.setPhoneNumber("+381 60 123456");
+		ci.setAddress("Ulica 1");
+		ci.setZipCode("11000");
+		ci.setCity("Beograd");
+		return ci;
+	}
+
+	private static OrderStatusHistoryDTO historyEntry() {
+		OrderStatusHistoryDTO h = new OrderStatusHistoryDTO();
+		h.setId(9L);
+		h.setStatus(OrderStatus.DESIGN);
+		h.setCreationTime(LocalDateTime.parse("2026-12-01T10:15:30"));
+		return h;
+	}
+
+	private static OrderDTO order() {
+		OrderDTO o = new OrderDTO();
+		o.setId(7L);
+		o.setName("Dres");
+		o.setStatus(OrderStatus.DESIGN);
+		o.setPriority(OrderPriority.HIGH);
+		o.setExecutionStatus(OrderExecutionStatus.ACTIVE);
+		o.setPlannedEndingDate(LocalDate.parse("2026-12-24"));
+		o.setStatusHistory(List.of(historyEntry()));
+		o.setPayments(List.of(payment()));
+		o.setContactInfo(contactInfo());
+		return o;
+	}
+
+	// ---------------------------------------------------------------- helpers
+
+	private JsonNode json(ResultActions result) throws Exception {
+		MvcResult r = result.andReturn();
+		return mapper.readTree(r.getResponse().getContentAsString());
+	}
+
+	private static Set<String> keys(JsonNode node) {
+		Set<String> keys = new TreeSet<>();
+		for (Iterator<String> it = node.fieldNames(); it.hasNext(); ) {
+			keys.add(it.next());
+		}
+		return keys;
+	}
+
+	private static final Set<String> USER_KEYS = Set.of("id", "fullName", "username", "createdAt", "roles", "superadmin");
+	private static final Set<String> ROLE_KEYS = Set.of("id", "name", "privileges");
+	private static final Set<String> PRIVILEGE_KEYS = Set.of("id", "name");
+	private static final Set<String> PAYMENT_KEYS = Set.of("id", "payer", "amount", "paymentDate", "paymentMethod", "note");
+	private static final Set<String> ORDER_KEYS = Set.of(
+			"id", "name", "description", "note", "internalNote", "plannedEndingDate", "pausingComment", "status",
+			"priority", "executionStatus", "trackingId", "statusHistory", "payments", "legalEntity",
+			"acquisitionCost", "salePrice", "salePriceWithTax", "priceDifference", "amountPaid", "amountLeftToPay",
+			"postalCode", "postalService", "printFilesUrl", "contactInfo", "extension");
+	private static final Set<String> HISTORY_KEYS = Set.of(
+			"id", "status", "executionStatus", "previousExecutionStatus", "closingComment", "creationTime", "user",
+			"postalCode", "postalService", "printFilesUrl", "eventType", "relatedOrderNames");
+	private static final Set<String> CONTACT_KEYS = Set.of("fullName", "phoneNumber", "address", "zipCode", "city");
+
+	private static void assertUserShape(JsonNode user) {
+		assertThat(keys(user)).isEqualTo(USER_KEYS);
+		assertThat(user.get("createdAt").asText()).isEqualTo("2026-12-01T10:15:30");
+		JsonNode role = user.get("roles").get(0);
+		assertThat(keys(role)).isEqualTo(ROLE_KEYS);
+		assertThat(role.get("name").asText()).isEqualTo("company_admin");
+		assertThat(keys(role.get("privileges").get(0))).isEqualTo(PRIVILEGE_KEYS);
+	}
+
+	// ---------------------------------------------------------------- auth + users
+
+	@Test
+	void login() throws Exception {
+		LoginResponse response = new LoginResponse(1, "jwt", 3600000L, List.of(role()), "Ana Anic", "ana", 4L, "acme", false);
+		response.setFeatures(Set.of("orders"));
+		when(authenticationService.login(any())).thenReturn(response);
+
+		JsonNode body = json(mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"ana\",\"password\":\"secret\"}")).andExpect(status().isOk()));
+
+		ArgumentCaptor<LoginUserDto> captor = ArgumentCaptor.forClass(LoginUserDto.class);
+		verify(authenticationService).login(captor.capture());
+		assertThat(captor.getValue().getUsername()).isEqualTo("ana");
+		assertThat(captor.getValue().getPassword()).isEqualTo("secret");
+		assertThat(keys(body)).isEqualTo(Set.of("id", "token", "expiresIn", "roles", "privileges", "name", "username",
+				"tenantId", "tenantSlug", "tenantLogoUrl", "superadmin", "features", "tenantAccentColor",
+				"tenantBackgroundColor", "tenantTextColor", "tenantMutedTextColor", "tenantSubtleTextColor"));
+		assertThat(body.get("roles").get(0).asText()).isEqualTo("company_admin");
+		assertThat(body.get("privileges").get(0).asText()).isEqualTo("order-create");
+	}
+
+	@Test
+	void currentUserIsAUserDto() throws Exception {
+		when(userService.currentUser()).thenReturn(user());
+
+		assertUserShape(json(mvc.perform(get("/api/users/me")).andExpect(status().isOk())));
+	}
+
+	@Test
+	void allUsersAreUserDtos() throws Exception {
+		when(userService.allUsers()).thenReturn(List.of(user()));
+
+		assertUserShape(json(mvc.perform(get("/api/profile/admin/allUsers")).andExpect(status().isOk())).get(0));
+	}
+
+	@Test
+	void signupBindsTheFormAndReturnsAUserDto() throws Exception {
+		when(authenticationService.signup(any())).thenReturn(user());
+
+		JsonNode body = json(mvc.perform(post("/api/profile/signup").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"ana\",\"password\":\"secret\",\"fullName\":\"Ana Anic\",\"role\":\"company_admin\"}"))
+				.andExpect(status().isOk()));
+
+		ArgumentCaptor<RegisterUserDto> captor = ArgumentCaptor.forClass(RegisterUserDto.class);
+		verify(authenticationService).signup(captor.capture());
+		assertThat(captor.getValue().getUsername()).isEqualTo("ana");
+		assertThat(captor.getValue().getPassword()).isEqualTo("secret");
+		assertThat(captor.getValue().getFullName()).isEqualTo("Ana Anic");
+		assertThat(captor.getValue().getRole()).isEqualTo("company_admin");
+		assertUserShape(body);
+	}
+
+	@Test
+	void signupWithABlankFieldIs400() throws Exception {
+		JsonNode body = json(mvc.perform(post("/api/profile/signup").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"ana\",\"password\":\"\",\"fullName\":\"Ana Anic\",\"role\":\"company_admin\"}"))
+				.andExpect(status().isBadRequest()));
+
+		assertThat(body.get("description").asText()).contains("password");
+	}
+
+	@Test
+	void platformCreateUserReturnsAUserDto() throws Exception {
+		when(platformService.createUserForTenant(eq(4L), any())).thenReturn(user());
+
+		assertUserShape(json(mvc.perform(post("/api/platform/tenants/4/users").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"ana\",\"password\":\"secret\",\"fullName\":\"Ana Anic\",\"role\":\"company_admin\"}"))
+				.andExpect(status().isOk())));
+	}
+
+	@Test
+	void changePasswordBindsTheForm() throws Exception {
+		when(authenticationService.changePassword(any())).thenReturn(user());
+
+		mvc.perform(put("/api/profile/change-password").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"username\":\"ana\",\"oldPassword\":\"a\",\"newPassword\":\"b\"}")).andExpect(status().isOk());
+
+		ArgumentCaptor<ChangePasswordDto> captor = ArgumentCaptor.forClass(ChangePasswordDto.class);
+		verify(authenticationService).changePassword(captor.capture());
+		assertThat(captor.getValue().getOldPassword()).isEqualTo("a");
+		assertThat(captor.getValue().getNewPassword()).isEqualTo("b");
+	}
+
+	// ---------------------------------------------------------------- orders
+
+	/** Exactly what CBD-fe's CreateOrder type sends. */
+	private static final String CREATE_ORDER_JSON = """
+			{"name":"Dres","description":"10 kom","note":"n","internalNote":true,"plannedEndingDate":"2026-12-24",
+			 "legalEntity":true,"acquisitionCost":40,"salePrice":100,"priority":"HIGH"}
+			""";
+
+	@Test
+	void createOrder() throws Exception {
+		when(orderService.createOrder(any())).thenReturn(order());
+
+		JsonNode body = json(mvc.perform(post("/api/orders/create").contentType(MediaType.APPLICATION_JSON)
+				.content(CREATE_ORDER_JSON)).andExpect(status().isOk()));
+
+		ArgumentCaptor<OrderRequestDto> captor = ArgumentCaptor.forClass(OrderRequestDto.class);
+		verify(orderService).createOrder(captor.capture());
+		OrderRequestDto dto = captor.getValue();
+		assertThat(dto.getName()).isEqualTo("Dres");
+		assertThat(dto.getDescription()).isEqualTo("10 kom");
+		assertThat(dto.getNote()).isEqualTo("n");
+		assertThat(dto.getInternalNote()).isTrue();
+		assertThat(dto.getPlannedEndingDate()).isEqualTo(LocalDate.parse("2026-12-24"));
+		assertThat(dto.isLegalEntity()).isTrue();
+		assertThat(dto.getAcquisitionCost()).isEqualByComparingTo("40");
+		assertThat(dto.getSalePrice()).isEqualByComparingTo("100");
+		assertThat(dto.getPriority()).isEqualTo(OrderPriority.HIGH);
+
+		assertThat(keys(body)).isEqualTo(ORDER_KEYS);
+		assertThat(body.get("plannedEndingDate").asText()).isEqualTo("2026-12-24");
+		assertThat(keys(body.get("statusHistory").get(0))).isEqualTo(HISTORY_KEYS);
+		assertThat(keys(body.get("contactInfo"))).isEqualTo(CONTACT_KEYS);
+		assertThat(keys(body.get("payments").get(0))).isEqualTo(PAYMENT_KEYS);
+	}
+
+	@Test
+	void createOrderWithoutASalePriceIs400() throws Exception {
+		JsonNode body = json(mvc.perform(post("/api/orders/create").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Dres\"}")).andExpect(status().isBadRequest()));
+
+		assertThat(body.get("description").asText()).contains("salePrice");
+	}
+
+	@Test
+	void updateOrderAcceptsTheFullOrderTheFrontendSendsBack() throws Exception {
+		when(orderService.updateOrder(eq(7L), any())).thenReturn(order());
+		// CBD-fe sends the whole Order object it received; server-owned fields must be ignored.
+		com.fasterxml.jackson.databind.node.ObjectNode order = mapper.valueToTree(order());
+		order.put("name", "Novi dres");
+		order.put("salePrice", 150);
+		String body = mapper.writeValueAsString(order);
+
+		mvc.perform(put("/api/orders/7").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk());
+
+		ArgumentCaptor<OrderRequestDto> captor = ArgumentCaptor.forClass(OrderRequestDto.class);
+		verify(orderService).updateOrder(eq(7L), captor.capture());
+		assertThat(captor.getValue().getName()).isEqualTo("Novi dres");
+		assertThat(captor.getValue().getSalePrice()).isEqualByComparingTo("150");
+		assertThat(captor.getValue().getPriority()).isEqualTo(OrderPriority.HIGH);
+	}
+
+	@Test
+	void getOrder() throws Exception {
+		when(orderService.getOrderById(7L)).thenReturn(order());
+
+		assertThat(keys(json(mvc.perform(get("/api/orders/get/7")).andExpect(status().isOk())))).isEqualTo(ORDER_KEYS);
+	}
+
+	@Test
+	void changeStatusBindsTheBodyTheFrontendSends() throws Exception {
+		when(orderService.changeStatus(anyLong(), any(), any(), any(), any())).thenReturn(order());
+
+		mvc.perform(post("/api/orders/changeStatus/7").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"closingComment\":\"ok\",\"postalCode\":\"\",\"postalService\":\"\",\"printFilesUrl\":null}"))
+				.andExpect(status().isOk());
+
+		verify(orderService).changeStatus(7L, "ok", "", "", null);
+	}
+
+	@Test
+	void payments() throws Exception {
+		when(orderService.getPayments(7L)).thenReturn(List.of(payment()));
+
+		JsonNode body = json(mvc.perform(get("/api/orders/payments/7")).andExpect(status().isOk()));
+
+		assertThat(keys(body.get(0))).isEqualTo(PAYMENT_KEYS);
+		assertThat(body.get(0).get("paymentDate").asText()).isEqualTo("2026-09-01");
+	}
+
+	@Test
+	void addPayment() throws Exception {
+		when(orderService.addPayment(eq(7L), any()))
+				.thenReturn(new UpdatePaymentsResponse(List.of(payment()), new BigDecimal("12.50"), new BigDecimal("87.50")));
+
+		JsonNode body = json(mvc.perform(post("/api/orders/addPayment/7").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"payer\":\"Marko\",\"amount\":12.5,\"paymentDate\":\"2026-09-01\",\"paymentMethod\":\"CASH\",\"note\":\"x\"}"))
+				.andExpect(status().isOk()));
+
+		ArgumentCaptor<PaymentRequestDto> captor = ArgumentCaptor.forClass(PaymentRequestDto.class);
+		verify(orderService).addPayment(eq(7L), captor.capture());
+		assertThat(captor.getValue().getAmount()).isEqualByComparingTo("12.5");
+		assertThat(captor.getValue().getPaymentMethod()).isEqualTo(PaymentMethod.CASH);
+		assertThat(keys(body)).isEqualTo(Set.of("payments", "amountPaid", "amountLeftToPay"));
+		assertThat(keys(body.get("payments").get(0))).isEqualTo(PAYMENT_KEYS);
+	}
+
+	@Test
+	void editPaymentBindsThePaymentTheFrontendSends() throws Exception {
+		when(orderService.editPayment(eq(7L), any()))
+				.thenReturn(new UpdatePaymentsResponse(List.of(payment()), BigDecimal.ONE, BigDecimal.ONE));
+
+		mvc.perform(put("/api/orders/editPayment/7").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"id\":5,\"payer\":\"Marko\",\"amount\":20,\"paymentDate\":\"2026-09-02\",\"paymentMethod\":null}"))
+				.andExpect(status().isOk());
+
+		ArgumentCaptor<EditPaymentRequestDto> captor = ArgumentCaptor.forClass(EditPaymentRequestDto.class);
+		verify(orderService).editPayment(eq(7L), captor.capture());
+		assertThat(captor.getValue().getId()).isEqualTo(5L);
+		assertThat(captor.getValue().getAmount()).isEqualByComparingTo("20");
+		assertThat(captor.getValue().getPaymentDate()).isEqualTo(LocalDate.parse("2026-09-02"));
+		assertThat(captor.getValue().getPaymentMethod()).isNull();
+	}
+
+	// ---------------------------------------------------------------- public endpoints
+
+	@Test
+	void trackOrder() throws Exception {
+		OrderTrackingDTO tracking = new OrderTrackingDTO();
+		tracking.setId(7L);
+		tracking.setContactInfo(contactInfo());
+		when(orderService.getOrderByTrackingId("acme", "abc")).thenReturn(tracking);
+
+		JsonNode body = json(mvc.perform(get("/api/orders/track/acme/abc")).andExpect(status().isOk()));
+
+		assertThat(keys(body)).isEqualTo(Set.of("id", "trackingId", "name", "description", "plannedEndingDate",
+				"lastUpdatedDate", "status", "legalEntity", "amountLeftToPay", "amountLeftToPayWithTax", "postalCode",
+				"postalService", "extension", "contactInfo", "aliasIds"));
+	}
+
+	@Test
+	void trackingAnUnknownOrderIsA404ProblemDetail() throws Exception {
+		when(orderService.getOrderByTrackingId("acme", "nope")).thenThrow(new OrderNotFoundException("Order not found"));
+
+		JsonNode body = json(mvc.perform(get("/api/orders/track/acme/nope")).andExpect(status().isNotFound()));
+
+		assertThat(body.get("status").asInt()).isEqualTo(404);
+		assertThat(body.get("description").asText()).isEqualTo("Order not found");
+	}
+
+	@Test
+	void createOrderExtension() throws Exception {
+		OrderExtensionDto created = new OrderExtensionDto();
+		created.setId(7L);
+		created.setTrackingId("abc");
+		when(orderService.createExtension(eq("acme"), any())).thenReturn(created);
+
+		JsonNode body = json(mvc.perform(post("/api/orderExtend/acme/create").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"name\":\"Dres\",\"description\":\"10 kom\",\"contactInfo\":{\"fullName\":\"Ana Anic\","
+								+ "\"phoneNumber\":\"+381 60 123456\",\"address\":\"Ulica 1\",\"zipCode\":\"11000\",\"city\":\"Beograd\"}}"))
+				.andExpect(status().isOk()));
+
+		ArgumentCaptor<OrderExtensionReqDto> captor = ArgumentCaptor.forClass(OrderExtensionReqDto.class);
+		verify(orderService).createExtension(eq("acme"), captor.capture());
+		assertThat(captor.getValue().getContactInfo().getCity()).isEqualTo("Beograd");
+		assertThat(keys(body)).isEqualTo(Set.of("id", "name", "description", "status", "executionStatus", "trackingId",
+				"statusHistory", "payments", "contactInfo", "extension", "aliasIds"));
+	}
+
+	@Test
+	void tenantLogoIsServedAsAnImage() throws Exception {
+		when(platformService.getTenantLogo("acme")).thenReturn(new TenantLogoDto(new byte[]{1, 2}, "image/png"));
+
+		mvc.perform(get("/api/public/tenants/acme/logo"))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Content-Type", "image/png"))
+				.andExpect(header().string("Cache-Control", "public, max-age=60"));
+	}
+}

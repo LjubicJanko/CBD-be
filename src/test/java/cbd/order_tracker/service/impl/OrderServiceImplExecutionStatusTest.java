@@ -1,18 +1,20 @@
 package cbd.order_tracker.service.impl;
 
+import cbd.order_tracker.config.FeatureGuard;
 import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.exceptions.GlobalExceptionHandler;
 import cbd.order_tracker.exceptions.OrderNotFoundException;
 import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderRecord;
+import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.OrderStatusHistory;
 import cbd.order_tracker.model.Privilege;
 import cbd.order_tracker.model.Role;
 import cbd.order_tracker.model.Tenant;
 import cbd.order_tracker.model.User;
-import cbd.order_tracker.model.dto.OrderDTO;
-import cbd.order_tracker.model.dto.OrderStatusHistoryDTO;
+import cbd.order_tracker.model.dto.response.OrderDTO;
+import cbd.order_tracker.model.dto.response.OrderStatusHistoryDTO;
 import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
@@ -68,7 +70,7 @@ class OrderServiceImplExecutionStatusTest {
 		userUtil = mock(UserUtil.class);
 		historyRepository = mock(OrderStatusHistoryRepository.class);
 		service = new OrderServiceImpl(userUtil, orderRepository, mock(PaymentRepository.class),
-				historyRepository, mock(TenantRepository.class));
+				historyRepository, mock(TenantRepository.class), mock(FeatureGuard.class));
 		tenant = new Tenant("Acme", "acme");
 		tenant.setId(TENANT_ID);
 		TenantContext.setSuperadmin(false);
@@ -87,7 +89,7 @@ class OrderServiceImplExecutionStatusTest {
 	}
 
 	private OrderRecord storedOrder(Long id, Tenant orderTenant, OrderExecutionStatus execution) {
-		OrderRecord incoming = new OrderRecord();
+		OrderRequestDto incoming = new OrderRequestDto();
 		incoming.setName("A");
 		incoming.setSalePrice(new BigDecimal("100"));
 		incoming.setAcquisitionCost(new BigDecimal("40"));
@@ -237,7 +239,7 @@ class OrderServiceImplExecutionStatusTest {
 		assertDeniedAndUnchanged(() -> service.changeExecutionStatus(ORDER_ID, ACTIVE, ""), current);
 
 		// the 403 body produced by the existing handler
-		ProblemDetail pd = new GlobalExceptionHandler().handleSecurityException(new AccessDeniedException(DENIED));
+		ProblemDetail pd = new GlobalExceptionHandler().handleAccessDenied(new AccessDeniedException(DENIED));
 		assertThat(pd.getStatus()).isEqualTo(403);
 		assertThat(pd.getDetail()).isEqualTo(DENIED);
 		assertThat(pd.getProperties().get("description")).isEqualTo("You are not authorized to access this resource");

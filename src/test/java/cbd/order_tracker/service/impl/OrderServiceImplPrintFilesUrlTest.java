@@ -1,6 +1,8 @@
 package cbd.order_tracker.service.impl;
 
+import cbd.order_tracker.config.FeatureGuard;
 import cbd.order_tracker.config.TenantContext;
+import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.exceptions.GlobalExceptionHandler;
 import cbd.order_tracker.exceptions.OrderNotFoundException;
 import cbd.order_tracker.model.OrderExecutionStatus;
@@ -9,7 +11,7 @@ import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.OrderStatusHistory;
 import cbd.order_tracker.model.Role;
 import cbd.order_tracker.model.Tenant;
-import cbd.order_tracker.model.dto.OrderDTO;
+import cbd.order_tracker.model.dto.response.OrderDTO;
 import cbd.order_tracker.model.dto.request.EditPrintFilesUrlDto;
 import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
@@ -17,7 +19,10 @@ import cbd.order_tracker.repository.PaymentRepository;
 import cbd.order_tracker.repository.TenantRepository;
 import cbd.order_tracker.util.UserUtil;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,7 +77,7 @@ class OrderServiceImplPrintFilesUrlTest {
 		historyRepository = mock(OrderStatusHistoryRepository.class);
 		TenantRepository tenantRepository = mock(TenantRepository.class);
 		service = new OrderServiceImpl(userUtil, orderRepository, mock(PaymentRepository.class),
-				historyRepository, tenantRepository);
+				historyRepository, tenantRepository, mock(FeatureGuard.class));
 		tenant = new Tenant("Acme", "acme");
 		tenant.setId(TENANT_ID);
 		TenantContext.setSuperadmin(false);
@@ -94,9 +99,8 @@ class OrderServiceImplPrintFilesUrlTest {
 		when(userUtil.getCurrentUserRoles()).thenReturn(Set.of(new Role(roleName)));
 	}
 
-	private static OrderRecord incoming() {
-		OrderRecord o = new OrderRecord();
-		o.setId(ORDER_ID);
+	private static OrderRequestDto incoming() {
+		OrderRequestDto o = new OrderRequestDto();
 		o.setName("A");
 		o.setSalePrice(new BigDecimal("100"));
 		o.setAcquisitionCost(new BigDecimal("40"));
@@ -370,7 +374,7 @@ class OrderServiceImplPrintFilesUrlTest {
 		List<OrderDTO> responses = new ArrayList<>();
 
 		responses.add(service.getOrderById(ORDER_ID));
-		responses.add(service.updateOrder(incoming()));
+		responses.add(service.updateOrder(ORDER_ID, incoming()));
 		responses.add(service.createOrder(incoming()));
 		responses.add(service.pauseOrder(ORDER_ID, "pause"));
 		responses.add(service.reactivateOrder(ORDER_ID));
@@ -411,17 +415,30 @@ class OrderServiceImplPrintFilesUrlTest {
 
 	// --- Update and create isolation ---
 
-	private static OrderRecord updateBody(String evilUrl) {
-		OrderRecord body = incoming();
-		body.setPrintFilesUrl(evilUrl);
-		return body;
+	/**
+	 * A create/update body as the API receives it: printFilesUrl is not a field of
+	 * OrderRequestDto, so a client-sent value is dropped during deserialization (Boot's
+	 * ObjectMapper ignores unknown properties, as this one does).
+	 */
+	private static OrderRequestDto updateBody(String evilUrl) {
+		ObjectMapper mapper = JsonMapper.builder()
+				.findAndAddModules()
+				.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+				.build();
+		ObjectNode json = mapper.valueToTree(incoming());
+		json.put("printFilesUrl", evilUrl);
+		try {
+			return mapper.treeToValue(json, OrderRequestDto.class);
+		} catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+			throw new IllegalStateException(e);
+		}
 	}
 
 	@Test
 	void putOrderIgnoresPrintFilesUrlInTheBodyWhenALinkIsStored() {
 		orderAt(OrderStatus.PRINT_READY, "https://example.com/original");
 
-		OrderDTO dto = service.updateOrder(updateBody("https://evil.example/x"));
+		OrderDTO dto = service.updateOrder(ORDER_ID, updateBody("https://evil.example/x"));
 
 		assertThat(dto.getPrintFilesUrl()).isEqualTo("https://example.com/original");
 		assertThat(order.getPrintFilesUrl()).isEqualTo("https://example.com/original");
@@ -431,7 +448,7 @@ class OrderServiceImplPrintFilesUrlTest {
 	void putOrderDoesNotSetALinkWhenNoneIsStored() {
 		orderAt(OrderStatus.PRINT_READY, null);
 
-		OrderDTO dto = service.updateOrder(updateBody("https://evil.example/x"));
+		OrderDTO dto = service.updateOrder(ORDER_ID, updateBody("https://evil.example/x"));
 
 		assertThat(dto.getPrintFilesUrl()).isNull();
 		assertThat(order.getPrintFilesUrl()).isNull();
@@ -441,7 +458,7 @@ class OrderServiceImplPrintFilesUrlTest {
 	void putOrderDoesNotTouchThePrintReadyHistoryEntry() {
 		orderAt(OrderStatus.PRINT_READY, "https://example.com/original");
 
-		service.updateOrder(updateBody(null));
+		service.updateOrder(ORDER_ID, updateBody(null));
 
 		assertThat(printReadyEntry().getPrintFilesUrl()).isEqualTo("https://example.com/original");
 	}

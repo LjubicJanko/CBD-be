@@ -15,9 +15,9 @@ import cbd.order_tracker.repository.BannerRepository;
 import cbd.order_tracker.repository.TenantRepository;
 import cbd.order_tracker.service.BannerService;
 import cbd.order_tracker.util.BannerMapper;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -40,12 +40,14 @@ public class BannerServiceImpl implements BannerService {
         return banner;
     }
 
+    @Transactional(readOnly = true)
     @Override
     public List<BannerResDto> getAll() {
         List<Banner> banners = bannerRepository.findAllWithPlacements(TenantContext.requireTenantId());
         return BannerMapper.toDtoList(banners);
     }
 
+    @Transactional
     @Override
     public void deleteBanner(Long bannerId) {
         Banner banner = findBannerForCurrentTenant(bannerId);
@@ -53,6 +55,7 @@ public class BannerServiceImpl implements BannerService {
         bannerRepository.save(banner);
     }
 
+    @Transactional(readOnly = true)
     @Override
     public BannerResDto getPublished() {
         Banner banner = bannerRepository.findByPlacements_ActiveTrue(TenantContext.requireTenantId()).stream()
@@ -61,7 +64,7 @@ public class BannerServiceImpl implements BannerService {
         return new BannerResDto(banner);
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     @Override
     public BannerResDto getActiveBanner(String tenantSlug) {
         Tenant tenant = tenantRepository.findBySlug(tenantSlug.toLowerCase()).orElse(null);
@@ -118,6 +121,7 @@ public class BannerServiceImpl implements BannerService {
         placementRepository.deleteByBanner_Id(bannerId);
     }
 
+    @Transactional
     @Override
     public BannerResDto createBanner(BannerReqDto bannerReqDto) {
         Banner banner = new Banner(bannerReqDto);
@@ -128,6 +132,7 @@ public class BannerServiceImpl implements BannerService {
         return new BannerResDto(banner);
     }
 
+    @Transactional
     @Override
     public BannerResDto editBanner(Long id, BannerReqDto bannerReqDto) {
         Banner banner = findBannerForCurrentTenant(id);

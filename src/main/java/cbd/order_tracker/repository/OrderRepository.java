@@ -4,7 +4,7 @@ import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderPriority;
 import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.OrderStatus;
-import cbd.order_tracker.model.dto.OrderOverviewDto;
+import cbd.order_tracker.model.dto.response.OrderOverviewDto;
 import cbd.order_tracker.model.dto.response.UnpaidOrderRowDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -39,7 +39,7 @@ public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 	@Query("SELECT o FROM OrderRecord o WHERE (o.name LIKE %:nameTerm% OR o.description LIKE %:descriptionTerm%) AND o.deleted = false AND o.tenant.id = :tenantId")
 	Page<OrderRecord> findByNameContainingOrDescriptionContaining(@Param("nameTerm") String nameTerm, @Param("descriptionTerm") String descriptionTerm, @Param("tenantId") Long tenantId, Pageable pageable);
 
-	@Query("SELECT new cbd.order_tracker.model.dto.OrderOverviewDto(" +
+	@Query("SELECT new cbd.order_tracker.model.dto.response.OrderOverviewDto(" +
 			"o.id, o.name, o.description, o.plannedEndingDate, o.status, o.priority, o.executionStatus, " +
 			"o.dateWhenMovedToDone, o.postalCode, o.postalService, o.salePrice, o.salePriceWithTax, " +
 			"o.legalEntity, o.amountPaid, o.extension, o.printFilesUrl) " +

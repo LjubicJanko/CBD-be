@@ -1,18 +1,15 @@
 package cbd.order_tracker.controller;
 
 import cbd.order_tracker.config.TenantContext;
-import cbd.order_tracker.exceptions.OrderNotFoundException;
-import cbd.order_tracker.model.User;
-import cbd.order_tracker.model.dto.ChangePasswordDto;
-import cbd.order_tracker.model.dto.RegisterUserDto;
-import cbd.order_tracker.model.dto.UserDto;
+import cbd.order_tracker.model.dto.request.ChangePasswordDto;
+import cbd.order_tracker.model.dto.request.RegisterUserDto;
+import cbd.order_tracker.model.dto.response.UserDto;
 import cbd.order_tracker.model.dto.request.UpdateOwnTenantReqDto;
 import cbd.order_tracker.model.dto.response.TenantResDto;
 import cbd.order_tracker.service.AuthenticationService;
 import cbd.order_tracker.service.PlatformService;
 import cbd.order_tracker.service.UserService;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -81,26 +78,18 @@ public class ProfileController {
 
 	@GetMapping("/admin/allUsers")
 	public ResponseEntity<List<UserDto>> allUsers() {
-
-		try {
-			List<UserDto> users = userService.allUsers();
-			return ResponseEntity.ok(users);
-		} catch (OrderNotFoundException e) {
-			return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
-		}
+		return ResponseEntity.ok(userService.allUsers());
 	}
 
 	@PostMapping("/signup")
 	@PreAuthorize("hasRole('SUPERADMIN') or hasRole('company_admin')")
-	public ResponseEntity<User> register(@RequestBody RegisterUserDto registerUserDto) {
-		User registeredUser = authenticationService.signup(registerUserDto);
-
-		return ResponseEntity.ok(registeredUser);
+	public ResponseEntity<UserDto> register(@Valid @RequestBody RegisterUserDto registerUserDto) {
+		return ResponseEntity.ok(authenticationService.signup(registerUserDto));
 	}
 
 
 	@PutMapping("/change-password")
-	public ResponseEntity<UserDto> changePassword(@RequestBody ChangePasswordDto changePasswordDto) {
+	public ResponseEntity<UserDto> changePassword(@Valid @RequestBody ChangePasswordDto changePasswordDto) {
 		return ResponseEntity.ok(authenticationService.changePassword(changePasswordDto));
 	}
 }

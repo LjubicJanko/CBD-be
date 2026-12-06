@@ -1,7 +1,7 @@
 package cbd.order_tracker.model.dto.response;
 
 import cbd.order_tracker.model.Tenant;
-import cbd.order_tracker.model.dto.SocialLinkDto;
+import cbd.order_tracker.model.dto.response.SocialLinkDto;
 import lombok.Data;
 
 import java.time.LocalDateTime;

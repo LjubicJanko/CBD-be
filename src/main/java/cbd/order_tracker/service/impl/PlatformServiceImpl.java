@@ -1,21 +1,26 @@
 package cbd.order_tracker.service.impl;
 
+import cbd.order_tracker.exceptions.ResourceNotFound;
 import cbd.order_tracker.exceptions.RoleNotFoundException;
 import cbd.order_tracker.exceptions.TenantNotFoundException;
 import cbd.order_tracker.model.Tenant;
 import cbd.order_tracker.model.User;
 import cbd.order_tracker.model.enums.Feature;
-import cbd.order_tracker.model.dto.RegisterUserDto;
-import cbd.order_tracker.model.dto.SocialLinkDto;
+import cbd.order_tracker.model.dto.request.RegisterUserDto;
+import cbd.order_tracker.model.dto.response.SocialLinkDto;
+import cbd.order_tracker.model.dto.response.UserDto;
 import cbd.order_tracker.model.dto.request.CreateTenantReqDto;
 import cbd.order_tracker.model.dto.request.UpdateOwnTenantReqDto;
+import cbd.order_tracker.model.dto.response.TenantLogoDto;
 import cbd.order_tracker.model.dto.response.TenantPublicDto;
 import cbd.order_tracker.model.dto.response.TenantResDto;
 import cbd.order_tracker.repository.RolesRepository;
 import cbd.order_tracker.repository.TenantRepository;
 import cbd.order_tracker.repository.UserRepository;
 import cbd.order_tracker.service.PlatformService;
+import cbd.order_tracker.util.UserMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +52,7 @@ public class PlatformServiceImpl implements PlatformService {
 	private final PasswordEncoder passwordEncoder;
 
 	@Override
+	@Transactional(readOnly = true)
 	public List<TenantResDto> getAllTenants() {
 		return tenantRepository.findAll().stream()
 				.map(TenantResDto::new)
@@ -54,6 +60,7 @@ public class PlatformServiceImpl implements PlatformService {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	public TenantResDto getTenantById(Long id) {
 		Tenant tenant = tenantRepository.findById(id)
 				.orElseThrow(() -> new TenantNotFoundException("Tenant not found"));
@@ -182,13 +189,13 @@ public class PlatformServiceImpl implements PlatformService {
 
 	@Override
 	@Transactional
-	public User createUserForTenant(Long tenantId, RegisterUserDto dto) {
+	public UserDto createUserForTenant(Long tenantId, RegisterUserDto dto) {
 		Tenant tenant = tenantRepository.findById(tenantId)
 				.orElseThrow(() -> new TenantNotFoundException("Tenant not found"));
 		var role = rolesRepository.findByNameWithPrivileges(dto.getRole())
 				.orElseThrow(() -> new RoleNotFoundException("Role not found"));
 		var user = new User(dto, role, passwordEncoder.encode(dto.getPassword()), tenant);
-		return userRepository.save(user);
+		return UserMapper.toUserDto(userRepository.save(user));
 	}
 
 	@Override
@@ -228,15 +235,24 @@ public class PlatformServiceImpl implements PlatformService {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
 	public TenantPublicDto getPublicTenant(String slug) {
-		Tenant tenant = tenantRepository.findBySlug(slug.toLowerCase())
-				.filter(Tenant::isActive)
-				.orElseThrow(() -> new TenantNotFoundException("Tenant not found"));
-		return new TenantPublicDto(tenant);
+		return new TenantPublicDto(findActiveTenantBySlug(slug));
 	}
 
 	@Override
-	public Tenant getTenantBySlug(String slug) {
+	@Transactional(readOnly = true)
+	public TenantLogoDto getTenantLogo(String slug) {
+		Tenant tenant = findActiveTenantBySlug(slug);
+		byte[] bytes = tenant.getLogoBytes();
+		if (bytes == null || bytes.length == 0) {
+			throw new ResourceNotFound("Logo not set");
+		}
+		String contentType = tenant.getLogoContentType() != null ? tenant.getLogoContentType() : MediaType.IMAGE_PNG_VALUE;
+		return new TenantLogoDto(bytes, contentType);
+	}
+
+	private Tenant findActiveTenantBySlug(String slug) {
 		return tenantRepository.findBySlug(slug.toLowerCase())
 				.filter(Tenant::isActive)
 				.orElseThrow(() -> new TenantNotFoundException("Tenant not found"));

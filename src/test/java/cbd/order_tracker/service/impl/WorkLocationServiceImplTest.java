@@ -51,7 +51,7 @@ class WorkLocationServiceImplTest {
 		locationRepo = mock(WorkLocationRepository.class);
 		tenantRepo = mock(TenantRepository.class);
 		sessionRepo = mock(AttendanceSessionRepository.class);
-		service = new WorkLocationServiceImpl(locationRepo, tenantRepo, sessionRepo, new FeatureGuard(tenantRepo));
+		service = new WorkLocationServiceImpl(locationRepo, tenantRepo, sessionRepo, new FeatureGuard());
 		tenant = new Tenant("CBD", "cbd");
 		tenant.setId(TENANT_ID);
 		lenient().when(tenantRepo.findById(TENANT_ID)).thenReturn(Optional.of(tenant));

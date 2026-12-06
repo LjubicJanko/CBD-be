@@ -6,10 +6,10 @@ import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.OrderStatusHistory;
 import cbd.order_tracker.model.Payment;
 import cbd.order_tracker.model.Role;
-import cbd.order_tracker.model.dto.OrderDTO;
-import cbd.order_tracker.model.dto.OrderOverviewDto;
-import cbd.order_tracker.model.dto.OrderStatusHistoryDTO;
-import cbd.order_tracker.model.dto.OrderTrackingDTO;
+import cbd.order_tracker.model.dto.response.OrderDTO;
+import cbd.order_tracker.model.dto.response.OrderOverviewDto;
+import cbd.order_tracker.model.dto.response.OrderStatusHistoryDTO;
+import cbd.order_tracker.model.dto.response.OrderTrackingDTO;
 
 import java.math.BigDecimal;
 import java.util.Collection;
@@ -114,7 +114,7 @@ public class OrderMapper {
 		}
 
 		if (payments != null) {
-			dto.setPayments(payments);
+			dto.setPayments(payments.stream().map(PaymentMapper::toDto).toList());
 		}
 
 		return dto;

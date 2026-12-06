@@ -1,12 +1,8 @@
 package cbd.order_tracker.config;
 
 import cbd.order_tracker.model.Tenant;
-import cbd.order_tracker.repository.TenantRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Set;
 
@@ -18,10 +14,7 @@ import java.util.Set;
  * <p>Superadmins bypass feature gates, mirroring {@link TenantGuard}.
  */
 @Component
-@RequiredArgsConstructor
 public class FeatureGuard {
-
-	private final TenantRepository tenantRepository;
 
 	/**
 	 * Authenticated/impersonation path: checks the feature against the tenant
@@ -43,13 +36,5 @@ public class FeatureGuard {
 		if (features == null || !features.contains(featureKey)) {
 			throw new AccessDeniedException("Feature '" + featureKey + "' is not enabled for this tenant");
 		}
-	}
-
-	/** Public path that resolves the tenant by slug, then checks the feature. */
-	public void requireFeatureBySlug(String slug, String featureKey) {
-		Tenant tenant = tenantRepository.findBySlug(slug.toLowerCase())
-				.filter(Tenant::isActive)
-				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found"));
-		requireFeature(tenant, featureKey);
 	}
 }

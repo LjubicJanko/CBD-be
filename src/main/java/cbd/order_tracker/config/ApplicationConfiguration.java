@@ -1,6 +1,6 @@
 package cbd.order_tracker.config;
 
-import cbd.order_tracker.service.CustomUserDetailsService;
+import cbd.order_tracker.service.impl.CustomUserDetailsService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;

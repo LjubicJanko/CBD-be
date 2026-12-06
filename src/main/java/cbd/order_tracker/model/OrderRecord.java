@@ -1,7 +1,8 @@
 package cbd.order_tracker.model;
 
-import cbd.order_tracker.model.dto.PaymentRequestDto;
+import cbd.order_tracker.model.dto.request.PaymentRequestDto;
 import cbd.order_tracker.model.dto.request.OrderExtensionReqDto;
+import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -142,7 +143,7 @@ public class OrderRecord {
 		addStatusHistory(status, null, null);
 	}
 
-	public OrderRecord(OrderRecord order) {
+	public OrderRecord(OrderRequestDto order) {
 		this.name = order.getName();
 		this.description = order.getDescription();
 		this.note = order.getNote();
@@ -166,7 +167,6 @@ public class OrderRecord {
 		this.dateWhenMovedToDone = null;
 		this.postalCode = null;
 		this.postalService = null;
-		this.tenant = order.getTenant();
 		addStatusHistory(status, null, null);
 	}
 

@@ -1,9 +1,15 @@
-package cbd.order_tracker.model.dto;
+package cbd.order_tracker.model.dto.request;
+
+import jakarta.validation.constraints.NotBlank;
 
 public class RegisterUserDto {
+    @NotBlank
     private String username;
+    @NotBlank
     private String password;
+    @NotBlank
     private String fullName;
+    @NotBlank
     private String role;
     private Long tenantId;
 
@@ -56,7 +62,6 @@ public class RegisterUserDto {
     public String toString() {
         return "RegisterUserDto{" +
                 "username='" + username + '\'' +
-                ", password='" + password + '\'' +
                 ", fullName='" + fullName + '\'' +
                 '}';
     }
