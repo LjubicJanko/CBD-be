@@ -20,8 +20,13 @@ docker run -p 8080:8080 cbd-order-tracker
 ## Database
 
 - MySQL 8 via Spring Data JPA
-- Hibernate ddl-auto: `update` (schema auto-managed)
-- Seed data in `src/main/resources/data.sql`
+- Schema changes are Flyway migrations in `src/main/resources/db/migration` (`V<n>__description.sql`).
+  Never edit an applied migration; add a new one. Don't patch the schema from startup classes.
+- `V1__baseline_schema.sql` only runs on an empty DB; existing DBs are baselined at version 1
+  (`spring.flyway.baseline-on-migrate=true`). Migrations after V1 must also work on those DBs.
+- Hibernate ddl-auto is still `update` as a safety net (to be moved to `validate`)
+- Optional dev user seed in `src/main/resources/data.sql` (`spring.sql.init.mode=always` for one run)
+- One-off manual scripts (not run automatically) live in `src/main/resources/db/manual`
 - Config in `src/main/resources/application.properties`
 
 ## Authentication
