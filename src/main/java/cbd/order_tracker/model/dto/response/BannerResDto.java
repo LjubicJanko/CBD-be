@@ -13,12 +13,16 @@ public class BannerResDto {
     private Long id;
     private String title;
     private String text;
+    private String titleEn;
+    private String textEn;
     private List<PageType> activePages;
 
     public BannerResDto(Banner banner) {
         this.setId(banner.getId());
         this.setTitle(banner.getTitle());
         this.setText(banner.getText());
+        this.setTitleEn(banner.getTitleEn());
+        this.setTextEn(banner.getTextEn());
         if(banner.getPlacements().isEmpty()) {
             this.activePages = new ArrayList<>();
         } else {

@@ -1,6 +1,7 @@
 package cbd.order_tracker.contract;
 
 import cbd.order_tracker.controller.AuthenticationController;
+import cbd.order_tracker.controller.BannersController;
 import cbd.order_tracker.controller.OrderController;
 import cbd.order_tracker.controller.OrderExtensionController;
 import cbd.order_tracker.controller.PlatformController;
@@ -9,6 +10,7 @@ import cbd.order_tracker.controller.PublicController;
 import cbd.order_tracker.controller.UserController;
 import cbd.order_tracker.exceptions.GlobalExceptionHandler;
 import cbd.order_tracker.exceptions.OrderNotFoundException;
+import cbd.order_tracker.model.Banner;
 import cbd.order_tracker.model.ContactInfo;
 import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderPriority;
@@ -16,6 +18,7 @@ import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.PaymentMethod;
 import cbd.order_tracker.model.Privilege;
 import cbd.order_tracker.model.Role;
+import cbd.order_tracker.model.dto.request.BannerReqDto;
 import cbd.order_tracker.model.dto.request.ChangePasswordDto;
 import cbd.order_tracker.model.dto.request.EditPaymentRequestDto;
 import cbd.order_tracker.model.dto.request.LoginUserDto;
@@ -23,6 +26,7 @@ import cbd.order_tracker.model.dto.request.OrderExtensionReqDto;
 import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.dto.request.PaymentRequestDto;
 import cbd.order_tracker.model.dto.request.RegisterUserDto;
+import cbd.order_tracker.model.dto.response.BannerResDto;
 import cbd.order_tracker.model.dto.response.LoginResponse;
 import cbd.order_tracker.model.dto.response.OrderDTO;
 import cbd.order_tracker.model.dto.response.OrderExtensionDto;
@@ -34,7 +38,9 @@ import cbd.order_tracker.model.dto.response.RoleDto;
 import cbd.order_tracker.model.dto.response.TenantLogoDto;
 import cbd.order_tracker.model.dto.response.UpdatePaymentsResponse;
 import cbd.order_tracker.model.dto.response.UserDto;
+import cbd.order_tracker.model.enums.PageType;
 import cbd.order_tracker.service.AuthenticationService;
+import cbd.order_tracker.service.BannerService;
 import cbd.order_tracker.service.OrderService;
 import cbd.order_tracker.service.PlatformService;
 import cbd.order_tracker.service.UserService;
@@ -43,11 +49,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -66,6 +75,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -94,6 +104,7 @@ class ApiContractTest {
 	private AuthenticationService authenticationService;
 	private UserService userService;
 	private PlatformService platformService;
+	private BannerService bannerService;
 	private MockMvc mvc;
 
 	@BeforeEach
@@ -102,6 +113,7 @@ class ApiContractTest {
 		authenticationService = mock(AuthenticationService.class);
 		userService = mock(UserService.class);
 		platformService = mock(PlatformService.class);
+		bannerService = mock(BannerService.class);
 		mvc = MockMvcBuilders.standaloneSetup(
 						new OrderController(orderService),
 						new OrderExtensionController(orderService),
@@ -109,7 +121,8 @@ class ApiContractTest {
 						new UserController(userService),
 						new ProfileController(userService, authenticationService, platformService),
 						new PlatformController(platformService),
-						new PublicController(platformService))
+						new PublicController(platformService),
+						new BannersController(bannerService))
 				.setControllerAdvice(new GlobalExceptionHandler())
 				.setMessageConverters(new ByteArrayHttpMessageConverter(), new MappingJackson2HttpMessageConverter(mapper))
 				.build();
@@ -199,6 +212,7 @@ class ApiContractTest {
 	private static final Set<String> HISTORY_KEYS = Set.of(
 			"id", "status", "executionStatus", "previousExecutionStatus", "closingComment", "creationTime", "user",
 			"postalCode", "postalService", "printFilesUrl", "eventType", "relatedOrderNames");
+	private static final Set<String> BANNER_KEYS = Set.of("id", "title", "text", "titleEn", "textEn", "activePages");
 	private static final Set<String> CONTACT_KEYS = Set.of("fullName", "phoneNumber", "address", "zipCode", "city");
 
 	private static void assertUserShape(JsonNode user) {
@@ -416,6 +430,222 @@ class ApiContractTest {
 		assertThat(captor.getValue().getAmount()).isEqualByComparingTo("20");
 		assertThat(captor.getValue().getPaymentDate()).isEqualTo(LocalDate.parse("2026-09-02"));
 		assertThat(captor.getValue().getPaymentMethod()).isNull();
+	}
+
+	// ---------------------------------------------------------------- banners
+
+	private static BannerResDto banner(Long id, String titleEn, String textEn) {
+		Banner b = new Banner();
+		b.setId(id);
+		b.setTitle("Obaveštenje");
+		b.setText("Tekst");
+		b.setTitleEn(titleEn);
+		b.setTextEn(textEn);
+		BannerResDto dto = new BannerResDto(b);
+		dto.setActivePages(List.of(PageType.HOME));
+		return dto;
+	}
+
+	/** A valid banner request body; individual fields can be overridden or removed. */
+	private final class BannerBody {
+		private final com.fasterxml.jackson.databind.node.ObjectNode node = mapper.createObjectNode()
+				.put("title", "T").put("text", "X").put("titleEn", "Notice").put("textEn", "Text");
+
+		BannerBody with(String field, String value) {
+			node.put(field, value);
+			return this;
+		}
+
+		BannerBody without(String... fields) {
+			node.remove(List.of(fields));
+			return this;
+		}
+
+		String json() throws Exception {
+			return mapper.writeValueAsString(node);
+		}
+	}
+
+	private static void assertBannerShape(JsonNode banner, String titleEn, String textEn) {
+		assertThat(keys(banner)).isEqualTo(BANNER_KEYS);
+		if (titleEn == null) {
+			assertThat(banner.get("titleEn").isNull()).isTrue();
+		} else {
+			assertThat(banner.get("titleEn").asText()).isEqualTo(titleEn);
+		}
+		if (textEn == null) {
+			assertThat(banner.get("textEn").isNull()).isTrue();
+		} else {
+			assertThat(banner.get("textEn").asText()).isEqualTo(textEn);
+		}
+	}
+
+	@Test
+	void createBannerBindsTheEnglishFieldsAndReturnsThem() throws Exception {
+		when(bannerService.createBanner(any())).thenReturn(banner(1L, "Notice", "We are open until 6pm"));
+
+		JsonNode body = json(mvc.perform(post("/api/banners/create").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"title\":\"Obaveštenje\",\"text\":\"Radimo do 18h\",\"titleEn\":\"Notice\",\"textEn\":\"We are open until 6pm\"}"))
+				.andExpect(status().isOk()));
+
+		ArgumentCaptor<BannerReqDto> captor = ArgumentCaptor.forClass(BannerReqDto.class);
+		verify(bannerService).createBanner(captor.capture());
+		assertThat(captor.getValue().getTitle()).isEqualTo("Obaveštenje");
+		assertThat(captor.getValue().getText()).isEqualTo("Radimo do 18h");
+		assertThat(captor.getValue().getTitleEn()).isEqualTo("Notice");
+		assertThat(captor.getValue().getTextEn()).isEqualTo("We are open until 6pm");
+		assertBannerShape(body, "Notice", "We are open until 6pm");
+	}
+
+	@Test
+	void createBannerWithoutEnglishFieldsReturnsExplicitNulls() throws Exception {
+		when(bannerService.createBanner(any())).thenReturn(banner(1L, null, null));
+
+		JsonNode body = json(mvc.perform(post("/api/banners/create").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"title\":\"Obaveštenje\",\"text\":\"Radimo do 18h\"}"))
+				.andExpect(status().isOk()));
+
+		ArgumentCaptor<BannerReqDto> captor = ArgumentCaptor.forClass(BannerReqDto.class);
+		verify(bannerService).createBanner(captor.capture());
+		assertThat(captor.getValue().getTitleEn()).isNull();
+		assertThat(captor.getValue().getTextEn()).isNull();
+		assertBannerShape(body, null, null);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"textEn, 1001", "titleEn, 256", "text, 1001", "title, 256"})
+	void createBannerWithAnOverLimitFieldIs400AndNothingIsSaved(String field, int length) throws Exception {
+		JsonNode body = json(mvc.perform(post("/api/banners/create").contentType(MediaType.APPLICATION_JSON)
+						.content(new BannerBody().with(field, "a".repeat(length)).json()))
+				.andExpect(status().isBadRequest()));
+
+		assertThat(body.get("description").asText()).startsWith(field + ": ");
+		verify(bannerService, never()).createBanner(any());
+	}
+
+	@Test
+	void createBannerWithAnOverLimitValueThatWouldFitAfterTrimmingIs400() throws Exception {
+		mvc.perform(post("/api/banners/create").contentType(MediaType.APPLICATION_JSON)
+						.content(new BannerBody().with("titleEn", " " + "a".repeat(255)).json()))
+				.andExpect(status().isBadRequest());
+
+		verify(bannerService, never()).createBanner(any());
+	}
+
+	@Test
+	void createBannerWithSeveralOverLimitFieldsListsEachOne() throws Exception {
+		JsonNode body = json(mvc.perform(post("/api/banners/create").contentType(MediaType.APPLICATION_JSON)
+						.content(new BannerBody().with("titleEn", "a".repeat(256)).with("textEn", "a".repeat(1001)).json()))
+				.andExpect(status().isBadRequest()));
+
+		assertThat(body.get("description").asText()).contains("titleEn: ", "textEn: ", "; ");
+	}
+
+	@ParameterizedTest
+	@CsvSource({"textEn, 1001", "titleEn, 256", "text, 1001", "title, 256"})
+	void editBannerWithAnOverLimitFieldIs400AndTheBannerIsUnchanged(String field, int length) throws Exception {
+		JsonNode body = json(mvc.perform(put("/api/banners/edit/1").contentType(MediaType.APPLICATION_JSON)
+						.content(new BannerBody().with(field, "a".repeat(length)).json()))
+				.andExpect(status().isBadRequest()));
+
+		assertThat(body.get("description").asText()).startsWith(field + ": ");
+		verify(bannerService, never()).editBanner(anyLong(), any());
+	}
+
+	@Test
+	void bannerValuesExactlyAtTheLimitAreAccepted() throws Exception {
+		when(bannerService.createBanner(any())).thenReturn(banner(1L, null, null));
+		String title = "t".repeat(255);
+		String text = "x".repeat(1000);
+
+		mvc.perform(post("/api/banners/create").contentType(MediaType.APPLICATION_JSON)
+						.content(new BannerBody().with("title", title).with("titleEn", title)
+								.with("text", text).with("textEn", text).json()))
+				.andExpect(status().isOk());
+
+		ArgumentCaptor<BannerReqDto> captor = ArgumentCaptor.forClass(BannerReqDto.class);
+		verify(bannerService).createBanner(captor.capture());
+		assertThat(captor.getValue().getTitle()).isEqualTo(title);
+		assertThat(captor.getValue().getTitleEn()).isEqualTo(title);
+		assertThat(captor.getValue().getText()).isEqualTo(text);
+		assertThat(captor.getValue().getTextEn()).isEqualTo(text);
+	}
+
+	@Test
+	void editBannerBindsTheEnglishFieldsAndReturnsThem() throws Exception {
+		when(bannerService.editBanner(eq(1L), any())).thenReturn(banner(1L, "Notice", "Text"));
+
+		JsonNode body = json(mvc.perform(put("/api/banners/edit/1").contentType(MediaType.APPLICATION_JSON)
+						.content(new BannerBody().json()))
+				.andExpect(status().isOk()));
+
+		ArgumentCaptor<BannerReqDto> captor = ArgumentCaptor.forClass(BannerReqDto.class);
+		verify(bannerService).editBanner(eq(1L), captor.capture());
+		assertThat(captor.getValue().getTitleEn()).isEqualTo("Notice");
+		assertThat(captor.getValue().getTextEn()).isEqualTo("Text");
+		assertBannerShape(body, "Notice", "Text");
+	}
+
+	@Test
+	void editBannerWithAbsentEnglishFieldsBindsThemAsNull() throws Exception {
+		when(bannerService.editBanner(eq(1L), any())).thenReturn(banner(1L, null, null));
+
+		JsonNode body = json(mvc.perform(put("/api/banners/edit/1").contentType(MediaType.APPLICATION_JSON)
+						.content(new BannerBody().without("titleEn", "textEn").json()))
+				.andExpect(status().isOk()));
+
+		ArgumentCaptor<BannerReqDto> captor = ArgumentCaptor.forClass(BannerReqDto.class);
+		verify(bannerService).editBanner(eq(1L), captor.capture());
+		assertThat(captor.getValue().getTitleEn()).isNull();
+		assertThat(captor.getValue().getTextEn()).isNull();
+		assertBannerShape(body, null, null);
+	}
+
+	@Test
+	void editingAnotherTenantsBannerIs403() throws Exception {
+		when(bannerService.editBanner(eq(9L), any())).thenThrow(new AccessDeniedException("Cross-tenant access denied"));
+
+		mvc.perform(put("/api/banners/edit/9").contentType(MediaType.APPLICATION_JSON)
+						.content(new BannerBody().with("titleEn", "Hacked").json()))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void getAllBannersIncludesTheEnglishFields() throws Exception {
+		when(bannerService.getAll()).thenReturn(List.of(banner(1L, "Notice", "Text"), banner(2L, null, null)));
+
+		JsonNode body = json(mvc.perform(get("/api/banners/getAll")).andExpect(status().isOk()));
+
+		assertBannerShape(body.get(0), "Notice", "Text");
+		assertBannerShape(body.get(1), null, null);
+	}
+
+	@Test
+	void publishedBannerIncludesTheEnglishFields() throws Exception {
+		when(bannerService.getPublished()).thenReturn(banner(1L, "Notice", "Text"));
+
+		assertBannerShape(json(mvc.perform(get("/api/banners/published")).andExpect(status().isOk())), "Notice", "Text");
+	}
+
+	@Test
+	void publicActiveBannerIncludesTheEnglishFields() throws Exception {
+		when(bannerService.getActiveBanner("acme")).thenReturn(banner(1L, "Notice", "Text"));
+
+		JsonNode body = json(mvc.perform(get("/api/banners/active/acme")).andExpect(status().isOk()));
+
+		assertBannerShape(body, "Notice", "Text");
+		assertThat(body.get("activePages").get(0).asText()).isEqualTo("HOME");
+	}
+
+	@Test
+	void publishBannerReturnsTheEnglishFields() throws Exception {
+		when(bannerService.publish(1L, List.of(PageType.HOME))).thenReturn(banner(1L, "Notice", "Text"));
+
+		JsonNode body = json(mvc.perform(post("/api/banners/publish/1").contentType(MediaType.APPLICATION_JSON)
+						.content("[\"HOME\"]"))
+				.andExpect(status().isOk()));
+
+		assertBannerShape(body, "Notice", "Text");
 	}
 
 	// ---------------------------------------------------------------- public endpoints

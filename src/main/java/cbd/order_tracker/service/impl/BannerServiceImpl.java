@@ -137,8 +137,7 @@ public class BannerServiceImpl implements BannerService {
     public BannerResDto editBanner(Long id, BannerReqDto bannerReqDto) {
         Banner banner = findBannerForCurrentTenant(id);
 
-        banner.setTitle(bannerReqDto.getTitle());
-        banner.setText(bannerReqDto.getText());
+        banner.updateContent(bannerReqDto);
 
         banner = bannerRepository.save(banner);
         return new BannerResDto(banner);
