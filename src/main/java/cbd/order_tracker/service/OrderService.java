@@ -10,6 +10,7 @@ import cbd.order_tracker.model.dto.request.OrderExtensionReqDto;
 import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.dto.response.OrderExtensionDto;
 
+import java.time.LocalDate;
 import java.util.List;
 
 public interface OrderService {
@@ -20,11 +21,11 @@ public interface OrderService {
 
     OrderDTO updateOrder(Long id, OrderRequestDto order);
 
-    OrderDTO changeExecutionStatus(Long id, OrderExecutionStatus executionStatus, String note);
+    OrderDTO changeExecutionStatus(Long id, OrderExecutionStatus executionStatus, String note, LocalDate plannedEndingDate);
 
     OrderDTO pauseOrder(Long id, String pausingComment);
 
-    OrderDTO reactivateOrder(Long id);
+    OrderDTO reactivateOrder(Long id, LocalDate plannedEndingDate);
 
     OrderDTO changeStatus(Long id, String closingComment, String postalCode, String postalService, String printFilesUrl);
 

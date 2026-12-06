@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.JpaSort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +49,10 @@ import java.util.stream.StreamSupport;
 public class OrderServiceImpl implements OrderService {
 
 	private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
+	private static final int MAX_PER_PAGE = 100;
+	private static final String UNDATED_LAST_RANK = "(case when o.plannedEndingDate is null then 1 else 0 end)";
+	private static final String PAUSED_LAST_RANK =
+			"(case when o.executionStatus = cbd.order_tracker.model.OrderExecutionStatus.PAUSED then 1 else 0 end)";
 
 	private final UserUtil userUtil;
 	private final OrderRepository orderRepository;
@@ -176,7 +181,7 @@ public class OrderServiceImpl implements OrderService {
 
 	@Transactional
 	@Override
-	public OrderDTO changeExecutionStatus(Long id, OrderExecutionStatus executionStatus, String note) {
+	public OrderDTO changeExecutionStatus(Long id, OrderExecutionStatus executionStatus, String note, LocalDate plannedEndingDate) {
 		OrderRecord orderRecord = findOrderForCurrentTenant(id);
 		Set<Role> roles = userUtil.getCurrentUserRoles();
 		if (requiresAdminForExecutionChange(orderRecord.getExecutionStatus(), executionStatus)
@@ -186,6 +191,21 @@ public class OrderServiceImpl implements OrderService {
 		if (executionStatus == OrderExecutionStatus.CANCELED && !OrderMapper.isAdmin(roles)
 				&& !hasPrivilege(roles, "order-cancel")) {
 			throw new AccessDeniedException("The order-cancel privilege is required to cancel an order");
+		}
+		boolean reactivating = executionStatus == OrderExecutionStatus.ACTIVE
+				&& orderRecord.getExecutionStatus() != OrderExecutionStatus.ACTIVE
+				&& (orderRecord.getExecutionStatus() == OrderExecutionStatus.PAUSED
+						|| orderRecord.getPlannedEndingDate() == null);
+		if (reactivating) {
+			if (plannedEndingDate == null) {
+				throw new IllegalArgumentException("plannedEndingDate is required to reactivate an order without an expected completion date");
+			}
+			if (plannedEndingDate.isBefore(LocalDate.now())) {
+				throw new IllegalArgumentException("plannedEndingDate must not be in the past");
+			}
+			orderRecord.setPlannedEndingDate(plannedEndingDate);
+		} else if (executionStatus == OrderExecutionStatus.PAUSED) {
+			orderRecord.setPlannedEndingDate(null);
 		}
 		orderRecord.setExecutionStatus(executionStatus);
 		orderRecord.setPausingComment(note);
@@ -200,13 +220,13 @@ public class OrderServiceImpl implements OrderService {
 	@Transactional
 	@Override
 	public OrderDTO pauseOrder(Long id, String pausingComment) {
-		return changeExecutionStatus(id, OrderExecutionStatus.PAUSED, pausingComment);
+		return changeExecutionStatus(id, OrderExecutionStatus.PAUSED, pausingComment, null);
 	}
 
 	@Transactional
 	@Override
-	public OrderDTO reactivateOrder(Long id) {
-		return changeExecutionStatus(id, OrderExecutionStatus.ACTIVE, null);
+	public OrderDTO reactivateOrder(Long id, LocalDate plannedEndingDate) {
+		return changeExecutionStatus(id, OrderExecutionStatus.ACTIVE, null, plannedEndingDate);
 	}
 
 	@Transactional
@@ -329,11 +349,21 @@ public class OrderServiceImpl implements OrderService {
 		if (executionStatuses == null || executionStatuses.isEmpty()) {
 			executionStatuses = List.of(OrderExecutionStatus.ACTIVE, OrderExecutionStatus.PAUSED);
 		}
+		if (perPage == null || perPage < 1 || perPage > MAX_PER_PAGE) {
+			throw new IllegalArgumentException("perPage must be between 1 and " + MAX_PER_PAGE);
+		}
 		var direction = "asc".equalsIgnoreCase(sort) ? Sort.Direction.ASC : Sort.Direction.DESC;
-		var sortProp = "creation-date".equals(sortCriteria) ? "creationTime" : "plannedEndingDate";
-		Pageable pageRequest = PageRequest.of(
-				page, perPage, Sort.by(direction, sortProp).and(Sort.by("id"))
-		);
+		Sort orderSort;
+		if ("creation-date".equals(sortCriteria)) {
+			orderSort = Sort.by(direction, "creationTime").and(Sort.by("id"));
+		} else {
+			// Expected-date sort: paused orders after non-paused ones, undated orders last in both directions.
+			// MySQL 8 has no NULLS LAST, and Spring Data drops it for this query, so the null rank is explicit.
+			orderSort = JpaSort.unsafe(Sort.Direction.ASC, PAUSED_LAST_RANK, UNDATED_LAST_RANK)
+					.and(Sort.by(direction, "plannedEndingDate"))
+					.and(Sort.by("id"));
+		}
+		Pageable pageRequest = PageRequest.of(page, perPage, orderSort);
 		Page<OrderOverviewDto> orderDtos = orderRepository.findOverviewBySearchAndFilters(
 				searchTerm, statuses, priorities, executionStatuses, TenantContext.requireTenantId(), pageRequest);
 

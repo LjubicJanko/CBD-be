@@ -29,11 +29,11 @@ class OrderControllerExecutionStatusTest {
 		request.setExecutionStatus(OrderExecutionStatus.ACTIVE);
 		request.setNote("");
 		OrderDTO dto = new OrderDTO();
-		when(service.changeExecutionStatus(100L, OrderExecutionStatus.ACTIVE, "")).thenReturn(dto);
+		when(service.changeExecutionStatus(100L, OrderExecutionStatus.ACTIVE, "", null)).thenReturn(dto);
 
 		assertThat(controller.changeExecutionStatus(100L, request)).isSameAs(dto);
 
-		when(service.changeExecutionStatus(100L, OrderExecutionStatus.ACTIVE, ""))
+		when(service.changeExecutionStatus(100L, OrderExecutionStatus.ACTIVE, "", null))
 				.thenThrow(new AccessDeniedException("denied"));
 		assertThatThrownBy(() -> controller.changeExecutionStatus(100L, request))
 				.isInstanceOf(AccessDeniedException.class);
@@ -44,11 +44,11 @@ class OrderControllerExecutionStatusTest {
 		OrderDTO paused = new OrderDTO();
 		OrderDTO reactivated = new OrderDTO();
 		when(service.pauseOrder(100L, "comment")).thenReturn(paused);
-		when(service.reactivateOrder(100L)).thenReturn(reactivated);
+		when(service.reactivateOrder(100L, null)).thenReturn(reactivated);
 
 		assertThat(controller.pauseOrder(100L, "comment")).isSameAs(paused);
-		assertThat(controller.reactivateOrder(100L)).isSameAs(reactivated);
+		assertThat(controller.reactivateOrder(100L, new cbd.order_tracker.model.dto.request.ReactivateOrderRequestDto())).isSameAs(reactivated);
 		verify(service).pauseOrder(100L, "comment");
-		verify(service).reactivateOrder(100L);
+		verify(service).reactivateOrder(100L, null);
 	}
 }

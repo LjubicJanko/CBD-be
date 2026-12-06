@@ -84,7 +84,7 @@ public class OrderController {
 
 	@PutMapping("/changeExecutionStatus/{id}")
 	public OrderDTO changeExecutionStatus(@PathVariable Long id, @Valid @RequestBody ChangeExecutionStatusRequestDto request) {
-		return orderService.changeExecutionStatus(id, request.getExecutionStatus(), request.getNote());
+		return orderService.changeExecutionStatus(id, request.getExecutionStatus(), request.getNote(), request.getPlannedEndingDate());
 	}
 
 	@PutMapping("/pause/{id}")
@@ -93,8 +93,8 @@ public class OrderController {
 	}
 
 	@PutMapping("/reactivate/{id}")
-	public OrderDTO reactivateOrder(@PathVariable Long id) {
-		return orderService.reactivateOrder(id);
+	public OrderDTO reactivateOrder(@PathVariable Long id, @Valid @RequestBody ReactivateOrderRequestDto request) {
+		return orderService.reactivateOrder(id, request.getPlannedEndingDate());
 	}
 
 	@PostMapping("/changeStatus/{id}")
