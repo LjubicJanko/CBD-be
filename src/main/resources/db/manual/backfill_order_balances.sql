@@ -1,3 +1,5 @@
+-- MANUAL SCRIPT: not a Flyway migration and never run automatically. Run it by hand if needed.
+--
 -- Backfill stored order balances that went stale when an order's price was edited.
 --
 -- Before the fix in OrderServiceImpl.updateOrder, editing salePrice / acquisitionCost left

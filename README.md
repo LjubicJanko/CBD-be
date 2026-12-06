@@ -91,14 +91,14 @@ open_user_id INT AS (CASE WHEN check_out_at IS NULL THEN user_id END) STORED
 ```
 
 backed by `UNIQUE KEY uq_attendance_open_session (tenant_id, open_user_id)` — MySQL's
-substitute for Postgres partial unique indexes. The generated column and index are added by
-`AttendanceSchemaInitializer` at boot (idempotent) because Hibernate `ddl-auto=update`
-cannot model the expression cleanly. Requires MySQL 8.0.13+.
+substitute for Postgres partial unique indexes. The generated column and index come from the Flyway migrations
+(`V1__baseline_schema.sql` for new databases, `V6__attendance_open_session_constraint.sql`
+for older ones) because Hibernate cannot model the expression cleanly. Requires MySQL 8.0.13+.
 
 ### Privileges
 
-Seeded in `data.sql` and back-filled idempotently for existing deployments by
-`AttendancePrivilegeMigration`:
+Seeded by the Flyway baseline (`V1__baseline_schema.sql`) and back-filled for existing
+deployments by `V8__attendance_privileges.sql`:
 
 | Privilege              | Default roles                                |
 |------------------------|----------------------------------------------|

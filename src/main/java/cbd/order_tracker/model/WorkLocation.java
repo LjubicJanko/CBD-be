@@ -49,7 +49,7 @@ public class WorkLocation {
 
 	// Nullable at the JPA/DDL level so Hibernate's ddl-auto=update never attempts a NOT NULL
 	// column add on a populated table (unsafe under MySQL strict mode without a DEFAULT).
-	// WorkLocationSchemaInitializer backfills and tightens this to NOT NULL explicitly.
+	// The Flyway migration V7__work_location_qr_check_in.sql backfills and tightens it to NOT NULL.
 	// New in-memory instances still always get GEOFENCE via the Java default below.
 	@Column(name = "check_in_method", length = 20)
 	@Enumerated(EnumType.STRING)

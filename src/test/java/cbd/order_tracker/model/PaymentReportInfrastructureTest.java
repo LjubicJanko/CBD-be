@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PaymentReportInfrastructureTest {
 
     private static final Path MIGRATIONS = Path.of("src", "main", "resources", "db", "migration");
+    private static final Path MANUAL_SCRIPTS = Path.of("src", "main", "resources", "db", "manual");
 
     @Test
     void paymentDateIndexIsDeclared() {
@@ -30,7 +31,7 @@ class PaymentReportInfrastructureTest {
 
     @Test
     void backfillMigrationScriptExistsWithTheAgreedLogic() throws IOException {
-        String sql = Files.readString(MIGRATIONS.resolve("backfill_order_balances.sql"));
+        String sql = Files.readString(MANUAL_SCRIPTS.resolve("backfill_order_balances.sql"));
         String update = sql.substring(sql.indexOf("UPDATE order_record"));
 
         assertThat(update).contains("WHERE sale_price IS NOT NULL");
@@ -44,7 +45,7 @@ class PaymentReportInfrastructureTest {
 
     @Test
     void paymentDateIndexMigrationScriptCreatesTheIndexIdempotently() throws IOException {
-        String sql = Files.readString(MIGRATIONS.resolve("add_payment_date_index.sql"));
+        String sql = Files.readString(MIGRATIONS.resolve("V4__add_payment_date_index.sql"));
 
         assertThat(sql).contains("information_schema.statistics")
                 .contains("index_name = 'idx_payment_date'")

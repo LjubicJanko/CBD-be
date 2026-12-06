@@ -1,16 +1,13 @@
 -- Add per-tenant text color tiers: primary/muted/subtle. Follow-up to
--- add_tenant_theme_colors.sql (accent + background), same semantics.
+-- V2__add_tenant_theme_colors.sql (accent + background), same semantics.
 --
 -- All nullable, no default and no backfill: existing tenants stay NULL, which
 -- the frontend reads as "use the built-in default palette". Values are 6-digit
 -- uppercase hex strings (e.g. #D4FF00); the FE derives every other shade.
 --
--- NOTE: this project runs Hibernate with ddl-auto=update, so these columns are
--- created automatically from the Tenant entity on startup. This script is the
--- explicit equivalent for environments where schema changes are applied manually
--- (e.g. a production DB where ddl-auto is disabled). Idempotent on MySQL 8 via
--- the INFORMATION_SCHEMA guard below (plain ADD COLUMN has no IF NOT EXISTS
--- support on MySQL 8, so a prepared-statement guard is used instead).
+-- Already present on databases built by Hibernate ddl-auto=update and in the V1
+-- baseline, so this is guarded (MySQL 8 has no IF NOT EXISTS for this DDL) and is a
+-- no-op there. Kept as a versioned migration for history.
 
 SET @col_exists = (
     SELECT COUNT(*) FROM information_schema.columns
