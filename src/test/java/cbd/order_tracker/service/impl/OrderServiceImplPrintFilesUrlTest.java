@@ -49,7 +49,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Scenarios from docs/specs/printfiles-url-on-print-ready. HTTP status codes are verified at the
+ * Scenarios for setting the print files URL on PRINT_READY orders. HTTP status codes are verified at the
  * service level: IllegalArgumentException maps to 400 through {@link GlobalExceptionHandler}.
  */
 class OrderServiceImplPrintFilesUrlTest {

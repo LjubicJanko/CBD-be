@@ -47,4 +47,5 @@ Expects `docs/specs/<slug>/spec.md` and `docs/specs/<slug>/<slug>.feature`, alre
 - Implement exactly what the approved spec says. If something is ambiguous, or the spec conflicts with what you find in the codebase, stop and flag it rather than guessing.
 - Don't add new dependencies to `pom.xml` without calling it out.
 - Keep diffs scoped to the spec — no drive-by refactors of unrelated code.
+- Don't reference `docs/specs/` paths in code, tests or comments: the spec folder is deleted when the pipeline is over. Name the behavior instead (e.g. in a test's doc comment).
 - Report back: files created/edited, migrations added, tests added and their pass/fail/not-run status, **Frontend impact** (new/changed endpoints and JSON), and any deviations from the spec with your reasoning.
