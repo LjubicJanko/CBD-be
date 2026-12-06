@@ -38,6 +38,8 @@ End with the hand-off list from step 8. If the diff is clean, say so plainly ins
 
 In a pipeline run, also write the same content to `docs/specs/<slug>/review.md`. Standalone, report inline only.
 
+`docs/specs/<slug>/` is temporary: once your verdict is final (no must-fix findings left to send back to coder), the orchestrator deletes the whole folder, this review included, before the PR. So your reply must carry the full review on its own, and a finding that a code comment or test references a `docs/specs/` path is a **🟡 Should fix**.
+
 ## Rules
 - Never edit code, tests or config. If something is a one-line fix, still only describe it.
 - Every finding names a file and line and a consequence. No vague "consider improving".

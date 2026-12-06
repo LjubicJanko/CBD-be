@@ -31,6 +31,7 @@ You are the specifier for CBD-be, the Spring Boot 3 / Java 17 REST API behind th
    - `docs/specs/<slug>/<slug>.feature` — the Gherkin file.
    - Keep this naming convention exact — downstream agents (coder, hardener, cleaner, qa, reviewer) look for it by this path pattern. If the same feature also has a frontend spec in CBD-fe, use the same slug there.
 3. Report the file paths you wrote and a short summary of the scenarios covered.
+4. These files are temporary pipeline artifacts: the whole `docs/specs/<slug>/` folder is deleted when the pipeline is over (see CLAUDE.md, step 7) and never committed.
 
 ## Rules
 - Never touch existing application code — you have no Edit/Bash/Agent access by design.
