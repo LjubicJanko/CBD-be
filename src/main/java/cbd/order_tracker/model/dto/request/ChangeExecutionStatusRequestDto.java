@@ -3,9 +3,12 @@ package cbd.order_tracker.model.dto.request;
 
 import cbd.order_tracker.model.OrderExecutionStatus;
 
+import java.time.LocalDate;
+
 public class ChangeExecutionStatusRequestDto {
     private OrderExecutionStatus executionStatus;
     private String note;
+    private LocalDate plannedEndingDate;
 
     // Getters and Setters
     public OrderExecutionStatus getExecutionStatus() {
@@ -22,5 +25,13 @@ public class ChangeExecutionStatusRequestDto {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public LocalDate getPlannedEndingDate() {
+        return plannedEndingDate;
+    }
+
+    public void setPlannedEndingDate(LocalDate plannedEndingDate) {
+        this.plannedEndingDate = plannedEndingDate;
     }
 }

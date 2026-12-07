@@ -377,7 +377,7 @@ class OrderServiceImplPrintFilesUrlTest {
 		responses.add(service.updateOrder(ORDER_ID, incoming()));
 		responses.add(service.createOrder(incoming()));
 		responses.add(service.pauseOrder(ORDER_ID, "pause"));
-		responses.add(service.reactivateOrder(ORDER_ID));
+		responses.add(service.reactivateOrder(ORDER_ID, java.time.LocalDate.now().plusDays(7)));
 		responses.add(changeStatus(null, null, null, null));
 
 		assertThat(responses).hasSize(6);

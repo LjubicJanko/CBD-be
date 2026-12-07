@@ -389,6 +389,66 @@ class ApiContractTest {
 	}
 
 	@Test
+	void changeExecutionStatusBindsTheOptionalPlannedEndingDate() throws Exception {
+		when(orderService.changeExecutionStatus(anyLong(), any(), any(), any())).thenReturn(order());
+
+		mvc.perform(put("/api/orders/changeExecutionStatus/7").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"executionStatus\":\"ACTIVE\",\"note\":\"\",\"plannedEndingDate\":\"2027-02-01\"}"))
+				.andExpect(status().isOk());
+		mvc.perform(put("/api/orders/changeExecutionStatus/7").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"executionStatus\":\"PAUSED\",\"note\":\"hold\"}"))
+				.andExpect(status().isOk());
+
+		verify(orderService).changeExecutionStatus(7L, OrderExecutionStatus.ACTIVE, "", LocalDate.parse("2027-02-01"));
+		verify(orderService).changeExecutionStatus(7L, OrderExecutionStatus.PAUSED, "hold", null);
+	}
+
+	@Test
+	void reactivateBindsThePlannedEndingDateBody() throws Exception {
+		when(orderService.reactivateOrder(anyLong(), any())).thenReturn(order());
+
+		mvc.perform(put("/api/orders/reactivate/7").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"plannedEndingDate\":\"2027-02-01\"}"))
+				.andExpect(status().isOk());
+
+		verify(orderService).reactivateOrder(7L, LocalDate.parse("2027-02-01"));
+	}
+
+	@Test
+	void reactivateRejectionFromTheServiceIsA400() throws Exception {
+		when(orderService.reactivateOrder(anyLong(), any()))
+				.thenThrow(new IllegalArgumentException("plannedEndingDate is required to reactivate a paused order"));
+
+		JsonNode body = json(mvc.perform(put("/api/orders/reactivate/7").contentType(MediaType.APPLICATION_JSON)
+						.content("{}"))
+				.andExpect(status().isBadRequest()));
+
+		assertThat(body.get("status").asInt()).isEqualTo(400);
+		assertThat(body.get("description").asText()).contains("plannedEndingDate");
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"/api/orders/changeExecutionStatus/7, '{\"executionStatus\":'",
+			"/api/orders/changeExecutionStatus/7, '{\"executionStatus\":\"ACTIVE\",\"plannedEndingDate\":\"not-a-date\"}'",
+			"/api/orders/reactivate/7, '{\"plannedEndingDate\":\"not-a-date\"}'",
+			"/api/orders/reactivate/7, 'not json'"
+	})
+	void unreadableOrMalformedBodiesAre400NotServerErrors(String url, String content) throws Exception {
+		mvc.perform(put(url).contentType(MediaType.APPLICATION_JSON).content(content))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void fetchPageableOutOfRangePerPageIsA400() throws Exception {
+		when(orderService.fetchPageable(any(), any(), any(), any(), any(), any(), any(), eq(101)))
+				.thenThrow(new IllegalArgumentException("perPage must be between 1 and 100"));
+
+		mvc.perform(get("/api/orders/fetchPageable").param("page", "0").param("perPage", "101"))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
 	void payments() throws Exception {
 		when(orderService.getPayments(7L)).thenReturn(List.of(payment()));
 
