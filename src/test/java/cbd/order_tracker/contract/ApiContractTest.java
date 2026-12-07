@@ -661,7 +661,20 @@ class ApiContractTest {
 
 		assertThat(keys(body)).isEqualTo(Set.of("id", "trackingId", "name", "description", "plannedEndingDate",
 				"lastUpdatedDate", "status", "legalEntity", "amountLeftToPay", "amountLeftToPayWithTax", "postalCode",
-				"postalService", "extension", "contactInfo", "aliasIds"));
+				"postalService", "extension", "contactInfo", "aliasIds", "dateWhenMovedToDone"));
+		assertThat(body.get("dateWhenMovedToDone").isNull()).isTrue();
+	}
+
+	@Test
+	void trackOrderSerializesCompletionDateAsIsoString() throws Exception {
+		OrderTrackingDTO tracking = new OrderTrackingDTO();
+		tracking.setId(7L);
+		tracking.setDateWhenMovedToDone(LocalDateTime.of(2026, 11, 20, 14, 30));
+		when(orderService.getOrderByTrackingId("acme", "abc")).thenReturn(tracking);
+
+		JsonNode body = json(mvc.perform(get("/api/orders/track/acme/abc")).andExpect(status().isOk()));
+
+		assertThat(body.get("dateWhenMovedToDone").asText()).isEqualTo("2026-11-20T14:30:00");
 	}
 
 	@Test
