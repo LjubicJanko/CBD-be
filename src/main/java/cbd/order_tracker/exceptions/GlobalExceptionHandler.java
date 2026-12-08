@@ -32,6 +32,7 @@ public class GlobalExceptionHandler {
 			UserNotFoundException.class,
 			BannerNotFoundException.class,
 			PaymentNotFoundException.class,
+			NotificationNotFoundException.class,
 			ResourceNotFound.class
 	})
 	public ProblemDetail handleNotFound(RuntimeException exception) {
