@@ -8,7 +8,11 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/** An in-app notification as the current user sees it; actorName is null for customer actions. */
+/**
+ * An in-app notification as the current user sees it; actorName is null for customer actions.
+ * customerName and customerPhone are read live from the order and only filled for company admins
+ * on EXTENSION_REQUESTED notifications; null otherwise.
+ */
 @Data
 public class NotificationDto {
 	private Long id;
@@ -24,4 +28,6 @@ public class NotificationDto {
 	private OrderExecutionStatus executionStatus;
 	private boolean read;
 	private LocalDateTime createdAt;
+	private String customerName;
+	private String customerPhone;
 }

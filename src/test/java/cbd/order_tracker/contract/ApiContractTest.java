@@ -797,7 +797,7 @@ class ApiContractTest {
 
 	private static final Set<String> NOTIFICATION_KEYS = Set.of("id", "type", "orderId", "orderName", "historyId",
 			"actorType", "actorName", "fromStatus", "toStatus", "fromExecutionStatus", "executionStatus", "read",
-			"createdAt");
+			"createdAt", "customerName", "customerPhone");
 	private static final Set<String> PAGE_KEYS = Set.of("page", "perPage", "total", "totalElements", "data");
 
 	private static NotificationDto notification() {
@@ -832,6 +832,27 @@ class ApiContractTest {
 		assertThat(n.get("fromExecutionStatus").isNull()).isTrue();
 		assertThat(n.get("read").isBoolean()).isTrue();
 		assertThat(n.get("createdAt").asText()).isEqualTo("2026-12-01T10:15:30");
+		assertThat(n.get("customerName").isNull()).isTrue();
+		assertThat(n.get("customerPhone").isNull()).isTrue();
+	}
+
+	@Test
+	void anExtensionRequestNotificationCarriesTheCustomerNameAndPhone() throws Exception {
+		NotificationDto extension = notification();
+		extension.setType(NotificationType.EXTENSION_REQUESTED);
+		extension.setActorType(NotificationActorType.CUSTOMER);
+		extension.setActorName(null);
+		extension.setFromStatus(null);
+		extension.setToStatus(null);
+		extension.setCustomerName("Jane Doe");
+		extension.setCustomerPhone("+381 64 123 4567");
+		when(notificationService.list(0, 20, false)).thenReturn(new PageableResponse<>(0, 20, 1, 1L, List.of(extension)));
+
+		JsonNode n = json(mvc.perform(get("/api/notifications")).andExpect(status().isOk())).get("data").get(0);
+
+		assertThat(keys(n)).isEqualTo(NOTIFICATION_KEYS);
+		assertThat(n.get("customerName").asText()).isEqualTo("Jane Doe");
+		assertThat(n.get("customerPhone").asText()).isEqualTo("+381 64 123 4567");
 	}
 
 	@Test

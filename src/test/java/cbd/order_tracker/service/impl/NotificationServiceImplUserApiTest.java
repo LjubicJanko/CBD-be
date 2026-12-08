@@ -17,6 +17,7 @@ import cbd.order_tracker.model.dto.response.NotificationPreferenceDto;
 import cbd.order_tracker.model.dto.response.PageableResponse;
 import cbd.order_tracker.repository.NotificationPreferenceRepository;
 import cbd.order_tracker.repository.NotificationRepository;
+import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,7 +75,8 @@ class NotificationServiceImplUserApiTest {
 	void setup() {
 		notificationRepository = mock(NotificationRepository.class);
 		preferenceRepository = mock(NotificationPreferenceRepository.class);
-		service = new NotificationServiceImpl(notificationRepository, preferenceRepository, mock(UserRepository.class));
+		service = new NotificationServiceImpl(notificationRepository, preferenceRepository, mock(UserRepository.class),
+				mock(OrderRepository.class));
 		acme = new Tenant("Acme", "acme");
 		acme.setId(ACME_ID);
 		admin1 = user(1, "Admin One", role("company_admin", "order-create"));
