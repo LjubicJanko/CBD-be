@@ -17,6 +17,7 @@ import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
 import cbd.order_tracker.repository.TenantRepository;
+import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.util.UserUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -77,7 +78,7 @@ class OrderServiceImplPrintFilesUrlTest {
 		historyRepository = mock(OrderStatusHistoryRepository.class);
 		TenantRepository tenantRepository = mock(TenantRepository.class);
 		service = new OrderServiceImpl(userUtil, orderRepository, mock(PaymentRepository.class),
-				historyRepository, tenantRepository, mock(FeatureGuard.class));
+				historyRepository, tenantRepository, mock(FeatureGuard.class), mock(NotificationService.class));
 		tenant = new Tenant("Acme", "acme");
 		tenant.setId(TENANT_ID);
 		TenantContext.setSuperadmin(false);

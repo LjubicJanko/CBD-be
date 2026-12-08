@@ -19,6 +19,7 @@ import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
 import cbd.order_tracker.repository.TenantRepository;
+import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.util.UserUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,7 +71,7 @@ class OrderServiceImplExecutionStatusTest {
 		userUtil = mock(UserUtil.class);
 		historyRepository = mock(OrderStatusHistoryRepository.class);
 		service = new OrderServiceImpl(userUtil, orderRepository, mock(PaymentRepository.class),
-				historyRepository, mock(TenantRepository.class), mock(FeatureGuard.class));
+				historyRepository, mock(TenantRepository.class), mock(FeatureGuard.class), mock(NotificationService.class));
 		tenant = new Tenant("Acme", "acme");
 		tenant.setId(TENANT_ID);
 		TenantContext.setSuperadmin(false);

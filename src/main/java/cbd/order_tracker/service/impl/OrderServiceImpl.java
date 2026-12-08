@@ -17,6 +17,7 @@ import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.enums.Feature;
 import cbd.order_tracker.model.dto.response.OrderExtensionDto;
 import cbd.order_tracker.repository.*;
+import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.service.OrderService;
 import cbd.order_tracker.util.OrderExtensionMapper;
 import cbd.order_tracker.util.OrderMapper;
@@ -39,8 +40,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -60,6 +63,7 @@ public class OrderServiceImpl implements OrderService {
 	private final OrderStatusHistoryRepository statusHistoryRepository;
 	private final TenantRepository tenantRepository;
 	private final FeatureGuard featureGuard;
+	private final NotificationService notificationService;
 
 	private OrderRecord findOrderForCurrentTenant(Long id) {
 		OrderRecord order = orderRepository.findById(id)
@@ -79,6 +83,16 @@ public class OrderServiceImpl implements OrderService {
 				.filter(role -> role.getPrivileges() != null)
 				.flatMap(role -> role.getPrivileges().stream())
 				.anyMatch(p -> privilege.equals(p.getName()));
+	}
+
+	/** Id of the newest history row matching the filter (the row just written), or null. */
+	private static Long latestHistoryId(List<OrderStatusHistory> history, Predicate<OrderStatusHistory> filter) {
+		return history.stream()
+				.filter(filter)
+				.map(OrderStatusHistory::getId)
+				.filter(Objects::nonNull)
+				.max(Long::compare)
+				.orElse(null);
 	}
 
 	private Long tenantId() {
@@ -140,6 +154,8 @@ public class OrderServiceImpl implements OrderService {
 			OrderRecord newOrder = new OrderRecord(orderExtensionReqDto);
 			newOrder.setTenant(tenant);
 			OrderRecord orderRecord = orderRepository.save(newOrder);
+			Long historyId = latestHistoryId(orderRecord.getStatusHistory(), h -> h.getStatus() == OrderStatus.PENDING);
+			notificationService.notifyExtensionRequested(orderRecord, historyId);
 			return OrderExtensionMapper.toDto(orderRecord);
 		});
 	}
@@ -207,12 +223,17 @@ public class OrderServiceImpl implements OrderService {
 		} else if (executionStatus == OrderExecutionStatus.PAUSED) {
 			orderRecord.setPlannedEndingDate(null);
 		}
+		OrderExecutionStatus previousExecutionStatus = orderRecord.getExecutionStatus();
 		orderRecord.setExecutionStatus(executionStatus);
 		orderRecord.setPausingComment(note);
 		orderRecord.addExecutionStatusHistory(executionStatus, note);
 		orderRepository.save(orderRecord);
 
 		List<OrderStatusHistory> history = statusHistoryRepository.findByOrderId(id);
+		if (previousExecutionStatus != executionStatus) {
+			Long historyId = latestHistoryId(history, h -> h.getExecutionStatus() == executionStatus);
+			notificationService.notifyExecutionStatusChanged(orderRecord, previousExecutionStatus, executionStatus, historyId);
+		}
 
 		return OrderMapper.toDto(orderRecord, history, roles);
 	}
@@ -247,10 +268,14 @@ public class OrderServiceImpl implements OrderService {
 		lastHistoryRecord.setClosingComment(closingComment);
 		lastHistoryRecord.setUser(currentUser);
 		orderRecord.setStatusHistory(historyList);
+		OrderStatus fromStatus = orderRecord.getStatus();
 		orderRecord.nextStatus(postalCode, postalService, link);
 		orderRepository.save(orderRecord);
 
 		List<OrderStatusHistory> history = statusHistoryRepository.findByOrderId(id);
+		OrderStatus toStatus = orderRecord.getStatus();
+		Long historyId = latestHistoryId(history, h -> h.getStatus() == toStatus && h.getExecutionStatus() == null);
+		notificationService.notifyStatusChanged(orderRecord, fromStatus, toStatus, historyId);
 		Set<Role> roles = userUtil.getCurrentUserRoles();
 
 		return OrderMapper.toDto(orderRecord, history, roles);
@@ -628,6 +653,9 @@ public class OrderServiceImpl implements OrderService {
 		mainOrder.addCombinedHistory(relatedOrderNames);
 
 		orderRepository.save(mainOrder);
+		Long historyId = latestHistoryId(statusHistoryRepository.findByOrderId(mainId),
+				h -> h.getEventType() == OrderHistoryEventType.COMBINED);
+		notificationService.notifyExtensionsCombined(mainOrder, historyId);
 		return OrderExtensionMapper.toDto(mainOrder);
 	}
 }

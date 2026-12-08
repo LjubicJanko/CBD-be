@@ -2,6 +2,7 @@ package cbd.order_tracker.contract;
 
 import cbd.order_tracker.controller.AuthenticationController;
 import cbd.order_tracker.controller.BannersController;
+import cbd.order_tracker.controller.NotificationController;
 import cbd.order_tracker.controller.OrderController;
 import cbd.order_tracker.controller.OrderExtensionController;
 import cbd.order_tracker.controller.PlatformController;
@@ -9,9 +10,12 @@ import cbd.order_tracker.controller.ProfileController;
 import cbd.order_tracker.controller.PublicController;
 import cbd.order_tracker.controller.UserController;
 import cbd.order_tracker.exceptions.GlobalExceptionHandler;
+import cbd.order_tracker.exceptions.NotificationNotFoundException;
 import cbd.order_tracker.exceptions.OrderNotFoundException;
 import cbd.order_tracker.model.Banner;
 import cbd.order_tracker.model.ContactInfo;
+import cbd.order_tracker.model.NotificationActorType;
+import cbd.order_tracker.model.NotificationType;
 import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderPriority;
 import cbd.order_tracker.model.OrderStatus;
@@ -22,25 +26,31 @@ import cbd.order_tracker.model.dto.request.BannerReqDto;
 import cbd.order_tracker.model.dto.request.ChangePasswordDto;
 import cbd.order_tracker.model.dto.request.EditPaymentRequestDto;
 import cbd.order_tracker.model.dto.request.LoginUserDto;
+import cbd.order_tracker.model.dto.request.NotificationPreferenceReqDto;
 import cbd.order_tracker.model.dto.request.OrderExtensionReqDto;
 import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.dto.request.PaymentRequestDto;
 import cbd.order_tracker.model.dto.request.RegisterUserDto;
 import cbd.order_tracker.model.dto.response.BannerResDto;
 import cbd.order_tracker.model.dto.response.LoginResponse;
+import cbd.order_tracker.model.dto.response.NotificationDto;
+import cbd.order_tracker.model.dto.response.NotificationPreferenceDto;
 import cbd.order_tracker.model.dto.response.OrderDTO;
 import cbd.order_tracker.model.dto.response.OrderExtensionDto;
 import cbd.order_tracker.model.dto.response.OrderStatusHistoryDTO;
 import cbd.order_tracker.model.dto.response.OrderTrackingDTO;
+import cbd.order_tracker.model.dto.response.PageableResponse;
 import cbd.order_tracker.model.dto.response.PaymentDto;
 import cbd.order_tracker.model.dto.response.PrivilegeDto;
 import cbd.order_tracker.model.dto.response.RoleDto;
 import cbd.order_tracker.model.dto.response.TenantLogoDto;
+import cbd.order_tracker.model.dto.response.UnreadCountDto;
 import cbd.order_tracker.model.dto.response.UpdatePaymentsResponse;
 import cbd.order_tracker.model.dto.response.UserDto;
 import cbd.order_tracker.model.enums.PageType;
 import cbd.order_tracker.service.AuthenticationService;
 import cbd.order_tracker.service.BannerService;
+import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.service.OrderService;
 import cbd.order_tracker.service.PlatformService;
 import cbd.order_tracker.service.UserService;
@@ -72,13 +82,17 @@ import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -105,6 +119,7 @@ class ApiContractTest {
 	private UserService userService;
 	private PlatformService platformService;
 	private BannerService bannerService;
+	private NotificationService notificationService;
 	private MockMvc mvc;
 
 	@BeforeEach
@@ -114,6 +129,7 @@ class ApiContractTest {
 		userService = mock(UserService.class);
 		platformService = mock(PlatformService.class);
 		bannerService = mock(BannerService.class);
+		notificationService = mock(NotificationService.class);
 		mvc = MockMvcBuilders.standaloneSetup(
 						new OrderController(orderService),
 						new OrderExtensionController(orderService),
@@ -122,7 +138,8 @@ class ApiContractTest {
 						new ProfileController(userService, authenticationService, platformService),
 						new PlatformController(platformService),
 						new PublicController(platformService),
-						new BannersController(bannerService))
+						new BannersController(bannerService),
+						new NotificationController(notificationService))
 				.setControllerAdvice(new GlobalExceptionHandler())
 				.setMessageConverters(new ByteArrayHttpMessageConverter(), new MappingJackson2HttpMessageConverter(mapper))
 				.build();
@@ -774,5 +791,160 @@ class ApiContractTest {
 				.andExpect(status().isOk())
 				.andExpect(header().string("Content-Type", "image/png"))
 				.andExpect(header().string("Cache-Control", "public, max-age=60"));
+	}
+
+	// ---------------------------------------------------------------- notifications
+
+	private static final Set<String> NOTIFICATION_KEYS = Set.of("id", "type", "orderId", "orderName", "historyId",
+			"actorType", "actorName", "fromStatus", "toStatus", "fromExecutionStatus", "executionStatus", "read",
+			"createdAt");
+	private static final Set<String> PAGE_KEYS = Set.of("page", "perPage", "total", "totalElements", "data");
+
+	private static NotificationDto notification() {
+		NotificationDto n = new NotificationDto();
+		n.setId(11L);
+		n.setType(NotificationType.STATUS_CHANGED);
+		n.setOrderId(7L);
+		n.setOrderName("Dres");
+		n.setHistoryId(9L);
+		n.setActorType(NotificationActorType.STAFF);
+		n.setActorName("Ana Anic");
+		n.setFromStatus(OrderStatus.DESIGN);
+		n.setToStatus(OrderStatus.PRINT_READY);
+		n.setRead(false);
+		n.setCreatedAt(LocalDateTime.parse("2026-12-01T10:15:30"));
+		return n;
+	}
+
+	@Test
+	void notificationsListIsAPageOfNotifications() throws Exception {
+		when(notificationService.list(0, 20, false)).thenReturn(new PageableResponse<>(0, 20, 1, 1L, List.of(notification())));
+
+		JsonNode body = json(mvc.perform(get("/api/notifications")).andExpect(status().isOk()));
+
+		assertThat(keys(body)).isEqualTo(PAGE_KEYS);
+		JsonNode n = body.get("data").get(0);
+		assertThat(keys(n)).isEqualTo(NOTIFICATION_KEYS);
+		assertThat(n.get("type").asText()).isEqualTo("STATUS_CHANGED");
+		assertThat(n.get("actorType").asText()).isEqualTo("STAFF");
+		assertThat(n.get("fromStatus").asText()).isEqualTo("DESIGN");
+		assertThat(n.get("toStatus").asText()).isEqualTo("PRINT_READY");
+		assertThat(n.get("fromExecutionStatus").isNull()).isTrue();
+		assertThat(n.get("read").isBoolean()).isTrue();
+		assertThat(n.get("createdAt").asText()).isEqualTo("2026-12-01T10:15:30");
+	}
+
+	@Test
+	void notificationsListBindsPagingAndTheUnreadFilter() throws Exception {
+		when(notificationService.list(2, 5, true)).thenReturn(new PageableResponse<>(2, 5, 0, 0L, List.of()));
+
+		mvc.perform(get("/api/notifications?page=2&perPage=5&unreadOnly=true")).andExpect(status().isOk());
+
+		verify(notificationService).list(2, 5, true);
+	}
+
+	@Test
+	void notificationsListWithInvalidPagingIs400() throws Exception {
+		when(notificationService.list(0, 0, false)).thenThrow(new IllegalArgumentException("perPage must be between 1 and 100"));
+
+		mvc.perform(get("/api/notifications?perPage=0")).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void unreadCountIsACountObject() throws Exception {
+		when(notificationService.unreadCount()).thenReturn(new UnreadCountDto(2));
+
+		JsonNode body = json(mvc.perform(get("/api/notifications/unread-count")).andExpect(status().isOk()));
+
+		assertThat(keys(body)).isEqualTo(Set.of("count"));
+		assertThat(body.get("count").asLong()).isEqualTo(2);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"true", "false"})
+	void markReadBindsTheFlagAndIs204(boolean read) throws Exception {
+		mvc.perform(patch("/api/notifications/11/read").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"read\":" + read + "}")).andExpect(status().isNoContent());
+
+		verify(notificationService).setRead(11L, read);
+	}
+
+	@Test
+	void markReadWithoutTheFlagIs400() throws Exception {
+		mvc.perform(patch("/api/notifications/11/read").contentType(MediaType.APPLICATION_JSON).content("{}"))
+				.andExpect(status().isBadRequest());
+
+		verify(notificationService, never()).setRead(anyLong(), anyBoolean());
+	}
+
+	@Test
+	void anotherUsersNotificationIsA404ProblemDetail() throws Exception {
+		doThrow(new NotificationNotFoundException("Notification not found"))
+				.when(notificationService).delete(12L);
+
+		JsonNode body = json(mvc.perform(delete("/api/notifications/12")).andExpect(status().isNotFound()));
+
+		assertThat(body.get("status").asInt()).isEqualTo(404);
+	}
+
+	@Test
+	void readAllDeleteOneAndDeleteReadAre204() throws Exception {
+		mvc.perform(post("/api/notifications/read-all")).andExpect(status().isNoContent());
+		mvc.perform(delete("/api/notifications/11")).andExpect(status().isNoContent());
+		mvc.perform(delete("/api/notifications?readOnly=true")).andExpect(status().isNoContent());
+
+		verify(notificationService).markAllRead();
+		verify(notificationService).delete(11L);
+		verify(notificationService).deleteAll(true);
+	}
+
+	@Test
+	void preferencesAreTypeEnabledPairs() throws Exception {
+		when(notificationService.getPreferences()).thenReturn(List.of(
+				new NotificationPreferenceDto(NotificationType.STATUS_CHANGED, true),
+				new NotificationPreferenceDto(NotificationType.EXECUTION_STATUS_CHANGED, false)));
+
+		JsonNode body = json(mvc.perform(get("/api/notifications/preferences")).andExpect(status().isOk()));
+
+		assertThat(body).hasSize(2);
+		assertThat(keys(body.get(0))).isEqualTo(Set.of("type", "enabled"));
+		assertThat(body.get(1).get("type").asText()).isEqualTo("EXECUTION_STATUS_CHANGED");
+		assertThat(body.get(1).get("enabled").asBoolean()).isFalse();
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void updatingPreferencesBindsTheListAndReturnsTheNewList() throws Exception {
+		when(notificationService.updatePreferences(any())).thenReturn(List.of(
+				new NotificationPreferenceDto(NotificationType.STATUS_CHANGED, false)));
+
+		JsonNode body = json(mvc.perform(put("/api/notifications/preferences").contentType(MediaType.APPLICATION_JSON)
+				.content("[{\"type\":\"STATUS_CHANGED\",\"enabled\":false}]")).andExpect(status().isOk()));
+
+		ArgumentCaptor<List<NotificationPreferenceReqDto>> captor = ArgumentCaptor.forClass(List.class);
+		verify(notificationService).updatePreferences(captor.capture());
+		assertThat(captor.getValue()).containsExactly(new NotificationPreferenceReqDto(NotificationType.STATUS_CHANGED, false));
+		assertThat(keys(body.get(0))).isEqualTo(Set.of("type", "enabled"));
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+			"[{\"type\":\"STATUS_CHANGED\"}]",
+			"[{\"enabled\":true}]",
+			"[{\"type\":\"NOT_A_TYPE\",\"enabled\":true}]"})
+	void updatingPreferencesWithAMissingFieldOrUnknownTypeIs400(String json) throws Exception {
+		mvc.perform(put("/api/notifications/preferences").contentType(MediaType.APPLICATION_JSON).content(json))
+				.andExpect(status().isBadRequest());
+
+		verify(notificationService, never()).updatePreferences(any());
+	}
+
+	@Test
+	void updatingAPreferenceTheUserCannotReceiveIs400() throws Exception {
+		when(notificationService.updatePreferences(any()))
+				.thenThrow(new IllegalArgumentException("Notification type EXTENSION_REQUESTED cannot be received by this user"));
+
+		mvc.perform(put("/api/notifications/preferences").contentType(MediaType.APPLICATION_JSON)
+				.content("[{\"type\":\"EXTENSION_REQUESTED\",\"enabled\":false}]")).andExpect(status().isBadRequest());
 	}
 }

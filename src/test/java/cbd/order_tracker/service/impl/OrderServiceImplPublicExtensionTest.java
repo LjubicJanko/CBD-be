@@ -12,6 +12,7 @@ import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
 import cbd.order_tracker.repository.TenantRepository;
+import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.util.UserUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,7 +52,7 @@ class OrderServiceImplPublicExtensionTest {
 		orderRepository = mock(OrderRepository.class);
 		tenantRepository = mock(TenantRepository.class);
 		service = new OrderServiceImpl(mock(UserUtil.class), orderRepository, mock(PaymentRepository.class),
-				mock(OrderStatusHistoryRepository.class), tenantRepository, new FeatureGuard());
+				mock(OrderStatusHistoryRepository.class), tenantRepository, new FeatureGuard(), mock(NotificationService.class));
 		tenant = new Tenant("Acme", "acme");
 		tenant.setId(TENANT_ID);
 		tenant.setFeatures(Set.of(Feature.ORDER_EXTENSION.getKey()));

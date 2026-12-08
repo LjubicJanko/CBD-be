@@ -57,6 +57,7 @@ Orders also have an execution status: `ACTIVE`, `PAUSED`, or `CANCELLED`. Soft-d
 | `/api/orderExtend`    | OrderExtensionController    | Public   |
 | `/api/profile`        | ProfileController           | Required |
 | `/api/banners`        | BannersController           | Mixed    |
+| `/api/notifications`  | NotificationController      | Required |
 
 ## Project Structure
 
