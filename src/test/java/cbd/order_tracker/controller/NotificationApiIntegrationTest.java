@@ -1,6 +1,7 @@
 package cbd.order_tracker.controller;
 
 import cbd.order_tracker.config.TenantContext;
+import cbd.order_tracker.model.ContactInfo;
 import cbd.order_tracker.model.Notification;
 import cbd.order_tracker.model.NotificationActorType;
 import cbd.order_tracker.model.NotificationType;
@@ -26,6 +27,9 @@ import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.service.OrderService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -101,6 +105,8 @@ class NotificationApiIntegrationTest {
 	private NotificationService notificationService;
 	@Autowired
 	private OrderService orderService;
+	@Autowired
+	private EntityManagerFactory entityManagerFactory;
 
 	private Tenant acme;
 	private Tenant other;
@@ -281,14 +287,19 @@ class NotificationApiIntegrationTest {
 		assertThat(list(admin2, "")).hasSize(1);
 	}
 
+	private static final String EXTENSION_BODY = """
+			{"name":"Jersey ext","description":"10 kom","contactInfo":{"fullName":"Petar Petrovic",
+			 "phoneNumber":"+381 64 5550000","address":"Knez Mihailova 1","zipCode":"11000","city":"Beograd"}}
+			""";
+
+	private JsonNode requestExtension(String body) throws Exception {
+		return json(mvc.perform(post("/api/orderExtend/acme-notif/create").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk()));
+	}
+
 	@Test
-	void customerExtensionRequestNotifiesAdminsWithoutCustomerData() throws Exception {
-		String body = """
-				{"name":"Jersey ext","description":"10 kom","contactInfo":{"fullName":"Petar Petrovic",
-				 "phoneNumber":"+381 64 5550000","address":"Knez Mihailova 1","zipCode":"11000","city":"Beograd"}}
-				""";
-		mvc.perform(post("/api/orderExtend/acme-notif/create").contentType(MediaType.APPLICATION_JSON).content(body))
-				.andExpect(status().isOk());
+	void customerExtensionRequestNotifiesAdminsWithNameAndPhoneButNeverTheAddress() throws Exception {
+		requestExtension(EXTENSION_BODY);
 
 		for (User admin : List.of(admin1, admin2)) {
 			String raw = call(admin, get("/api/notifications")).andExpect(status().isOk())
@@ -298,12 +309,141 @@ class NotificationApiIntegrationTest {
 			assertThat(n.get("actorType").asText()).isEqualTo("CUSTOMER");
 			assertThat(n.get("actorName").isNull()).isTrue();
 			assertThat(n.get("orderName").asText()).isEqualTo("Jersey ext");
+			assertThat(n.get("customerName").asText()).isEqualTo("Petar Petrovic");
+			assertThat(n.get("customerPhone").asText()).isEqualTo("+381 64 5550000");
 			OrderRecord created = orderRepository.findById(n.get("orderId").asLong()).orElseThrow();
 			assertThat(n.get("historyId").asLong()).isEqualTo(historyIdOf(created, OrderStatus.PENDING));
-			assertThat(raw).doesNotContain("Petar", "5550000", "Knez", "11000", "Beograd");
+			assertThat(raw).doesNotContain("Knez", "11000", "Beograd", "address", "city", "zip");
 		}
 		assertThat(list(maker, "")).isEmpty();
 		assertThat(rowsOf(otherAdmin)).isEmpty();
+	}
+
+	@Test
+	void nonAdminRecipientNeverSeesTheCustomerContact() throws Exception {
+		Role designerRole = role("designer", privilegeRepository.findAll().stream()
+				.collect(Collectors.toMap(Privilege::getName, p -> p)), "move-to-print-ready");
+		User designer = user("designer", "Designer", acme, designerRole);
+
+		requestExtension(EXTENSION_BODY);
+
+		String raw = call(designer, get("/api/notifications")).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		JsonNode n = mapper.readTree(raw).get("data").get(0);
+		assertThat(n.get("type").asText()).isEqualTo("EXTENSION_REQUESTED");
+		assertThat(n.has("customerName")).isTrue();
+		assertThat(n.get("customerName").isNull()).isTrue();
+		assertThat(n.get("customerPhone").isNull()).isTrue();
+		assertThat(raw).doesNotContain("Petar", "5550000");
+	}
+
+	@Test
+	void customerContactEditsAreReflected() throws Exception {
+		String trackingId = requestExtension(EXTENSION_BODY).get("trackingId").asText();
+
+		mvc.perform(put("/api/orderExtend/acme-notif/editContactInfo/" + trackingId).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"fullName\":\"Petar Jovanovic\",\"phoneNumber\":\"+381 63 1112222\"}"))
+				.andExpect(status().isOk());
+
+		JsonNode n = list(admin1, "").get(0);
+		assertThat(n.get("customerName").asText()).isEqualTo("Petar Jovanovic");
+		assertThat(n.get("customerPhone").asText()).isEqualTo("+381 63 1112222");
+	}
+
+	@Test
+	void softDeletedExtensionStillResolvesItsOwnContact() throws Exception {
+		requestExtension(EXTENSION_BODY);
+		requestExtension(EXTENSION_BODY.replace("Petar Petrovic", "Ana Anic").replace("5550000", "7770000"));
+		List<Long> extensionIds = notificationRepository.findAll().stream()
+				.filter(n -> n.getUserId().equals(admin1.getId()))
+				.map(Notification::getOrderId).sorted().toList();
+		Long mainId = extensionIds.get(0);
+		Long combinedAwayId = extensionIds.get(1);
+
+		call(admin2, post("/api/orders/combineExtensions").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"extensionIds\":[" + mainId + "," + combinedAwayId + "],\"name\":\"Combined\"}"))
+				.andExpect(status().isOk());
+		assertThat(orderRepository.findById(combinedAwayId)).isEmpty();
+
+		JsonNode page = list(admin1, "");
+		JsonNode combinedAway = null;
+		for (JsonNode n : page) {
+			if ("EXTENSION_REQUESTED".equals(n.get("type").asText()) && n.get("orderId").asLong() == combinedAwayId) {
+				combinedAway = n;
+			}
+		}
+		assertThat(combinedAway).isNotNull();
+		assertThat(combinedAway.get("customerName").asText()).isEqualTo("Ana Anic");
+		assertThat(combinedAway.get("customerPhone").asText()).isEqualTo("+381 64 7770000");
+	}
+
+	@Test
+	void anotherTenantsOrderIsNeverRead() throws Exception {
+		OrderRecord foreign = order("Foreign", OrderStatus.PENDING, other);
+		ContactInfo contact = new ContactInfo();
+		contact.setFullName("Foreign Customer");
+		contact.setPhoneNumber("+381 11 9999999");
+		foreign.setContactInfo(contact);
+		orderRepository.save(foreign);
+		Notification n = new Notification();
+		n.setTenantId(acme.getId());
+		n.setUserId(admin1.getId());
+		n.setType(NotificationType.EXTENSION_REQUESTED);
+		n.setOrderId(foreign.getId());
+		n.setOrderName("Foreign");
+		n.setActorType(NotificationActorType.CUSTOMER);
+		n.setCreatedAt(LocalDateTime.now());
+		notificationRepository.save(n);
+
+		JsonNode listed = list(admin1, "").get(0);
+
+		assertThat(listed.get("customerName").isNull()).isTrue();
+		assertThat(listed.get("customerPhone").isNull()).isTrue();
+	}
+
+	private void seedExtensionRequestsFor(User user, int count) {
+		List<Notification> rows = new ArrayList<>();
+		for (int i = 0; i < count; i++) {
+			OrderRecord order = order("Ext " + i, OrderStatus.PENDING, acme);
+			ContactInfo contact = new ContactInfo();
+			contact.setFullName("Customer " + i);
+			contact.setPhoneNumber("+381 " + i);
+			order.setContactInfo(contact);
+			orderRepository.save(order);
+			Notification n = new Notification();
+			n.setTenantId(acme.getId());
+			n.setUserId(user.getId());
+			n.setType(NotificationType.EXTENSION_REQUESTED);
+			n.setOrderId(order.getId());
+			n.setOrderName(order.getName());
+			n.setActorType(NotificationActorType.CUSTOMER);
+			n.setCreatedAt(LocalDateTime.now().minusMinutes(i));
+			rows.add(n);
+		}
+		notificationRepository.saveAll(rows);
+	}
+
+	/** SQL statements run while listing one full page (a full page also runs Spring Data's count query). */
+	private long statementsToList(User as, int perPage) throws Exception {
+		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+		statistics.setStatisticsEnabled(true);
+		statistics.clear();
+		JsonNode page = list(as, "?perPage=" + perPage);
+		long statements = statistics.getPrepareStatementCount();
+		statistics.setStatisticsEnabled(false);
+		assertThat(page).hasSize(perPage)
+				.allSatisfy(n -> assertThat(n.get("customerName").isNull()).isFalse());
+		return statements;
+	}
+
+	@Test
+	void customerContactsOfAPageAreLoadedWithOneQuery() throws Exception {
+		seedExtensionRequestsFor(admin1, 2);
+		long forOne = statementsToList(admin1, 1);
+		seedExtensionRequestsFor(admin2, 21);
+		long forTwenty = statementsToList(admin2, 20);
+
+		assertThat(forTwenty).isEqualTo(forOne);
 	}
 
 	@Test

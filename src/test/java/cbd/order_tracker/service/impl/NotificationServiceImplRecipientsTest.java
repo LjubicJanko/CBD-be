@@ -14,6 +14,7 @@ import cbd.order_tracker.model.Tenant;
 import cbd.order_tracker.model.User;
 import cbd.order_tracker.repository.NotificationPreferenceRepository;
 import cbd.order_tracker.repository.NotificationRepository;
+import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,7 +81,8 @@ class NotificationServiceImplRecipientsTest {
 		notificationRepository = mock(NotificationRepository.class);
 		preferenceRepository = mock(NotificationPreferenceRepository.class);
 		userRepository = mock(UserRepository.class);
-		service = new NotificationServiceImpl(notificationRepository, preferenceRepository, userRepository);
+		service = new NotificationServiceImpl(notificationRepository, preferenceRepository, userRepository,
+				mock(OrderRepository.class));
 
 		acme = new Tenant("Acme", "acme");
 		acme.setId(ACME_ID);

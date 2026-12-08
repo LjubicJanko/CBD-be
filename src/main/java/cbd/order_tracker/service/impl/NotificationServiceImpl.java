@@ -17,6 +17,8 @@ import cbd.order_tracker.model.dto.response.PageableResponse;
 import cbd.order_tracker.model.dto.response.UnreadCountDto;
 import cbd.order_tracker.repository.NotificationPreferenceRepository;
 import cbd.order_tracker.repository.NotificationRepository;
+import cbd.order_tracker.repository.OrderRepository;
+import cbd.order_tracker.repository.OrderRepository.CustomerContactView;
 import cbd.order_tracker.repository.UserRepository;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.service.impl.NotificationRecipientRules.Change;
@@ -48,6 +50,7 @@ public class NotificationServiceImpl implements NotificationService {
 	private final NotificationRepository notificationRepository;
 	private final NotificationPreferenceRepository preferenceRepository;
 	private final UserRepository userRepository;
+	private final OrderRepository orderRepository;
 
 	// ------------------------------------------------------------------ fan-out
 
@@ -176,8 +179,49 @@ public class NotificationServiceImpl implements NotificationService {
 		PageRequest pageRequest = PageRequest.of(page, perPage,
 				Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
 		Page<Notification> result = notificationRepository.findForUser(owner.tenantId(), owner.userId(), unreadOnly, pageRequest);
+		Map<Long, CustomerContactView> contacts = customerContacts(owner, result.getContent());
 		return new PageableResponse<>(page, perPage, result.getTotalPages(), result.getTotalElements(),
-				result.getContent().stream().map(NotificationMapper::toDto).toList());
+				result.getContent().stream().map(n -> withListTimeData(NotificationMapper.toDto(n), n, contacts)).toList());
+	}
+
+	/**
+	 * Contact info of the page's EXTENSION_REQUESTED orders, in one tenant-scoped query, read live so
+	 * later contact corrections show. Only company admins see it; everyone else gets an empty map.
+	 */
+	private Map<Long, CustomerContactView> customerContacts(Owner owner, List<Notification> notifications) {
+		if (!NotificationRecipientRules.isAdmin(owner.user().getRoles())) {
+			return Map.of();
+		}
+		Set<Long> orderIds = notifications.stream()
+				.filter(n -> n.getType() == NotificationType.EXTENSION_REQUESTED)
+				.map(Notification::getOrderId)
+				.collect(Collectors.toSet());
+		if (orderIds.isEmpty()) {
+			return Map.of();
+		}
+		return orderRepository.findCustomerContacts(owner.tenantId(), orderIds).stream()
+				.collect(Collectors.toMap(CustomerContactView::getId, c -> c, (a, b) -> a));
+	}
+
+	/** The one place where a notification type adds data that is not stored on the notification. */
+	private static NotificationDto withListTimeData(NotificationDto dto, Notification notification,
+			Map<Long, CustomerContactView> contacts) {
+		if (notification.getType() == NotificationType.EXTENSION_REQUESTED) {
+			CustomerContactView contact = contacts.get(notification.getOrderId());
+			if (contact != null) {
+				dto.setCustomerName(blankToNull(contact.getFullName()));
+				dto.setCustomerPhone(blankToNull(contact.getPhoneNumber()));
+			}
+		}
+		return dto;
+	}
+
+	private static String blankToNull(String value) {
+		if (value == null) {
+			return null;
+		}
+		String trimmed = value.trim();
+		return trimmed.isEmpty() ? null : trimmed;
 	}
 
 	@Transactional(readOnly = true)

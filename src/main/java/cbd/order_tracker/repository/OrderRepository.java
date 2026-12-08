@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -142,5 +143,22 @@ public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 	 */
 	@Query("SELECT SUM(" + UNPAID_BALANCE + ") FROM OrderRecord o " + UNPAID_BASE_WHERE)
 	BigDecimal getOutstandingTotal(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to, @Param("tenantId") Long tenantId);
+
+	/** The customer's name and phone of an order; never its address. */
+	interface CustomerContactView {
+		Long getId();
+
+		String getFullName();
+
+		String getPhoneNumber();
+	}
+
+	/**
+	 * Customer name and phone of the given orders in one tenant, in one query. Native on purpose: the
+	 * entity's deleted restriction does not apply, so soft-deleted (combined-away) orders still resolve.
+	 */
+	@Query(value = "SELECT o.id AS id, o.full_name AS fullName, o.phone_number AS phoneNumber " +
+			"FROM order_record o WHERE o.tenant_id = :tenantId AND o.id IN (:ids)", nativeQuery = true)
+	List<CustomerContactView> findCustomerContacts(@Param("tenantId") Long tenantId, @Param("ids") Collection<Long> ids);
 
 }
