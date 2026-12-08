@@ -9,7 +9,9 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 @Data
 public class OrderTrackingDTO {
@@ -29,6 +31,7 @@ public class OrderTrackingDTO {
 	private boolean extension;
 	private ContactInfo contactInfo;
 	private List<String> aliasIds;
+	private LocalDateTime dateWhenMovedToDone;
 
 	public OrderTrackingDTO() {
 	}
@@ -55,6 +58,22 @@ public class OrderTrackingDTO {
 			this.postalCode = lastStatusHistoryChange.getPostalCode();
 			this.postalService = lastStatusHistoryChange.getPostalService();
 		}
+		this.dateWhenMovedToDone = resolveDateWhenMovedToDone(orderRecord);
+	}
+
+	private static LocalDateTime resolveDateWhenMovedToDone(OrderRecord orderRecord) {
+		if (orderRecord.getStatus() != OrderStatus.DONE) {
+			return null;
+		}
+		if (orderRecord.getDateWhenMovedToDone() != null) {
+			return orderRecord.getDateWhenMovedToDone();
+		}
+		return orderRecord.getStatusHistory().stream()
+				.filter(entry -> entry.getStatus() == OrderStatus.DONE)
+				.map(OrderStatusHistory::getCreationTime)
+				.filter(Objects::nonNull)
+				.max(Comparator.naturalOrder())
+				.orElse(null);
 	}
 
 }
