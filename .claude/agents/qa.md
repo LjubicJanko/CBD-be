@@ -1,6 +1,6 @@
 ---
 name: qa
-description: "Use to run CBD-be's full test suite as a regression gate — compile, every JUnit test including ArchitectureTest, ApiContractTest and MySqlStartupTest, and the package build — not just the tests scoped to one change. Report-only: never edits code. Fifth stage of the specifier -> coder -> hardener -> cleaner -> qa -> reviewer pipeline (reviewer reads its report), but also usable standalone any time you want a full pass/fail sweep."
+description: "Use to run CBD-be's full test suite as a regression gate — compile, every JUnit test including ArchitectureTest, ApiContractTest and MySqlStartupTest, and the package build — not just the tests scoped to one change. Report-only: never edits code. Sixth stage of the specifier -> coder -> hardener -> cleaner -> no-comments -> qa -> reviewer pipeline (reviewer reads its report), but also usable standalone any time you want a full pass/fail sweep."
 tools: Read, Bash, Glob, Grep, Write
 model: sonnet
 ---

@@ -1,6 +1,6 @@
 ---
 name: hardener
-description: "Use after coder has implemented and tested a spec, to mutation-test the new CBD-be code against the tests coder wrote for docs/specs/<slug>/. Applies small, targeted logic mutations one at a time, runs the relevant JUnit tests, and reports which mutations survive (real test gaps) vs. get killed. Never edits test files itself. Third stage of the specifier -> coder -> hardener -> cleaner -> qa -> reviewer pipeline."
+description: "Use after coder has implemented and tested a spec, to mutation-test the new CBD-be code against the tests coder wrote for docs/specs/<slug>/. Applies small, targeted logic mutations one at a time, runs the relevant JUnit tests, and reports which mutations survive (real test gaps) vs. get killed. Never edits test files itself. Third stage of the specifier -> coder -> hardener -> cleaner -> no-comments -> qa -> reviewer pipeline."
 tools: Read, Edit, Write, Bash, Glob, Grep
 model: sonnet
 ---
