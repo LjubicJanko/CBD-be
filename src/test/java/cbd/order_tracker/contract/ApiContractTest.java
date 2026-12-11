@@ -8,6 +8,7 @@ import cbd.order_tracker.controller.OrderExtensionController;
 import cbd.order_tracker.controller.PlatformController;
 import cbd.order_tracker.controller.ProfileController;
 import cbd.order_tracker.controller.PublicController;
+import cbd.order_tracker.controller.ReportController;
 import cbd.order_tracker.controller.UserController;
 import cbd.order_tracker.exceptions.GlobalExceptionHandler;
 import cbd.order_tracker.exceptions.NotificationNotFoundException;
@@ -41,6 +42,9 @@ import cbd.order_tracker.model.dto.response.OrderStatusHistoryDTO;
 import cbd.order_tracker.model.dto.response.OrderTrackingDTO;
 import cbd.order_tracker.model.dto.response.PageableResponse;
 import cbd.order_tracker.model.dto.response.PaymentDto;
+import cbd.order_tracker.model.dto.response.PaymentReportRowDto;
+import cbd.order_tracker.model.dto.response.PaymentsReportDto;
+import cbd.order_tracker.model.dto.response.PaymentsTotalsDto;
 import cbd.order_tracker.model.dto.response.PrivilegeDto;
 import cbd.order_tracker.model.dto.response.RoleDto;
 import cbd.order_tracker.model.dto.response.TenantLogoDto;
@@ -53,6 +57,7 @@ import cbd.order_tracker.service.BannerService;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.service.OrderService;
 import cbd.order_tracker.service.PlatformService;
+import cbd.order_tracker.service.ReportService;
 import cbd.order_tracker.service.UserService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -76,7 +81,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -120,6 +127,7 @@ class ApiContractTest {
 	private PlatformService platformService;
 	private BannerService bannerService;
 	private NotificationService notificationService;
+	private ReportService reportService;
 	private MockMvc mvc;
 
 	@BeforeEach
@@ -130,6 +138,7 @@ class ApiContractTest {
 		platformService = mock(PlatformService.class);
 		bannerService = mock(BannerService.class);
 		notificationService = mock(NotificationService.class);
+		reportService = mock(ReportService.class);
 		mvc = MockMvcBuilders.standaloneSetup(
 						new OrderController(orderService),
 						new OrderExtensionController(orderService),
@@ -139,7 +148,8 @@ class ApiContractTest {
 						new PlatformController(platformService),
 						new PublicController(platformService),
 						new BannersController(bannerService),
-						new NotificationController(notificationService))
+						new NotificationController(notificationService),
+						new ReportController(reportService))
 				.setControllerAdvice(new GlobalExceptionHandler())
 				.setMessageConverters(new ByteArrayHttpMessageConverter(), new MappingJackson2HttpMessageConverter(mapper))
 				.build();
@@ -967,5 +977,77 @@ class ApiContractTest {
 
 		mvc.perform(put("/api/notifications/preferences").contentType(MediaType.APPLICATION_JSON)
 				.content("[{\"type\":\"EXTENSION_REQUESTED\",\"enabled\":false}]")).andExpect(status().isBadRequest());
+	}
+
+	// ---------------------------------------------------------------- reports
+
+	private static final Set<String> PAYMENTS_REPORT_KEYS = Set.of("page", "perPage", "total", "totalElements", "data",
+			"currency", "totals");
+	private static final Set<String> PAYMENT_REPORT_ROW_KEYS = Set.of("id", "orderId", "orderName", "trackingId",
+			"payer", "amount", "paymentDate", "paymentMethod", "note", "orderExecutionStatus");
+	private static final Set<String> PAYMENTS_TOTALS_KEYS = Set.of("overall", "count", "bankTotal", "byMethod");
+
+	private static PaymentsReportDto paymentsReport() {
+		Map<String, BigDecimal> byMethod = new LinkedHashMap<>();
+		for (String key : List.of("ACCOUNT", "CASH", "ON_SHIP", "INVOICE", "UNSPECIFIED")) {
+			byMethod.put(key, new BigDecimal("0.00"));
+		}
+		byMethod.put("INVOICE", new BigDecimal("30.00"));
+		PaymentReportRowDto row = new PaymentReportRowDto(88L, 41L, "Hoodies", "a1b2c3d4", "Marko M",
+				new BigDecimal("30.00"), LocalDate.parse("2026-09-12"), PaymentMethod.INVOICE, "n",
+				OrderExecutionStatus.ARCHIVED);
+		return new PaymentsReportDto(0, 50, 1, 1L, List.of(row), "RSD",
+				new PaymentsTotalsDto(new BigDecimal("30.00"), 1, new BigDecimal("30.00"), byMethod));
+	}
+
+	@Test
+	void paymentsReportRowsCarryTheOrderExecutionStatus() throws Exception {
+		when(reportService.getPaymentsReport(any(), any(), any(), any(), any(), any(), any())).thenReturn(paymentsReport());
+
+		JsonNode body = json(mvc.perform(get("/api/reports/payments?includeArchived=true")).andExpect(status().isOk()));
+
+		assertThat(keys(body)).isEqualTo(PAYMENTS_REPORT_KEYS);
+		assertThat(keys(body.get("totals"))).isEqualTo(PAYMENTS_TOTALS_KEYS);
+		JsonNode row = body.get("data").get(0);
+		assertThat(keys(row)).isEqualTo(PAYMENT_REPORT_ROW_KEYS);
+		assertThat(row.get("orderExecutionStatus").asText()).isEqualTo("ARCHIVED");
+		assertThat(row.get("paymentDate").asText()).isEqualTo("2026-09-12");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+			"?includeArchived=true|true",
+			"?includeArchived=TRUE|true",
+			"?includeArchived=false|false",
+			"|",
+			"?includeArchived=|"})
+	void paymentsReportBindsTheOptionalIncludeArchivedFlag(String query, Boolean expected) throws Exception {
+		when(reportService.getPaymentsReport(any(), any(), any(), any(), any(), any(), any())).thenReturn(paymentsReport());
+
+		mvc.perform(get("/api/reports/payments" + (query == null ? "" : query))).andExpect(status().isOk());
+
+		verify(reportService).getPaymentsReport(null, null, null, null, null, null, expected);
+	}
+
+	@Test
+	void paymentsReportBindsEveryFilterWithIncludeArchived() throws Exception {
+		when(reportService.getPaymentsReport(any(), any(), any(), any(), any(), any(), any())).thenReturn(paymentsReport());
+
+		mvc.perform(get("/api/reports/payments?includeArchived=true&methods=CASH&from=2026-09-12&to=2026-09-13"
+				+ "&perPage=1&page=0&sort=asc")).andExpect(status().isOk());
+
+		verify(reportService).getPaymentsReport(LocalDate.parse("2026-09-12"), LocalDate.parse("2026-09-13"), "CASH",
+				0, 1, "asc", true);
+	}
+
+	@Test
+	void aNonBooleanIncludeArchivedIsA400ProblemDetail() throws Exception {
+		JsonNode body = json(mvc.perform(get("/api/reports/payments?includeArchived=maybe"))
+				.andExpect(status().isBadRequest()));
+
+		assertThat(body.get("status").asInt()).isEqualTo(400);
+		assertThat(body.get("detail").asText()).isEqualTo("Invalid value for parameter 'includeArchived'");
+		assertThat(body.get("description").asText()).isEqualTo("Invalid value for parameter 'includeArchived'");
+		verify(reportService, never()).getPaymentsReport(any(), any(), any(), any(), any(), any(), any());
 	}
 }

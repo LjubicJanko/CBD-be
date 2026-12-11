@@ -73,7 +73,8 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public PaymentsReportDto getPaymentsReport(LocalDate from, LocalDate to, String methods,
-                                               Integer page, Integer perPage, String sort) {
+                                               Integer page, Integer perPage, String sort,
+                                               Boolean includeArchived) {
         validateRange(from, to);
         int pageNumber = validatedPage(page);
         int pageSize = validatedPerPage(perPage);
@@ -92,14 +93,15 @@ public class ReportServiceImpl implements ReportService {
         Sort.Direction direction = isAscending(sort) ? Sort.Direction.ASC : Sort.Direction.DESC;
         Pageable pageable = PageRequest.of(pageNumber, pageSize, Sort.by(direction, "paymentDate", "id"));
         Long tenantId = TenantContext.requireTenantId();
+        boolean withArchived = Boolean.TRUE.equals(includeArchived);
 
         Page<PaymentReportRowDto> rows = paymentRepository.findPaymentReportRows(
-                tenantId, from, to, methodFilter, hasMethods, methodsParam, includeUnspecified, pageable);
+                tenantId, from, to, methodFilter, hasMethods, methodsParam, includeUnspecified, withArchived, pageable);
 
         // unrounded sums/counts per method over the date range (ignores the methods filter)
         Map<String, BigDecimal> sums = new HashMap<>();
         Map<String, Long> counts = new HashMap<>();
-        for (Object[] row : paymentRepository.sumPaymentsByMethod(tenantId, from, to)) {
+        for (Object[] row : paymentRepository.sumPaymentsByMethod(tenantId, from, to, withArchived)) {
             String key = row[0] == null ? UNSPECIFIED : ((PaymentMethod) row[0]).name();
             BigDecimal sum = row[1] == null ? BigDecimal.ZERO : (BigDecimal) row[1];
             long count = row[2] == null ? 0L : ((Number) row[2]).longValue();

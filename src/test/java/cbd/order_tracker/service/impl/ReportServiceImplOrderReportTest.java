@@ -187,14 +187,14 @@ class ReportServiceImplOrderReportTest {
     @Test
     void totalAmountPaidEqualsPaymentsOverallForTheSameRange() {
         when(paymentRepository.sumPaymentAmounts(any(), any(), any())).thenReturn(new BigDecimal("5000.00"));
-        when(paymentRepository.sumPaymentsByMethod(any(), any(), any())).thenReturn(List.<Object[]>of(
+        when(paymentRepository.sumPaymentsByMethod(any(), any(), any(), anyBoolean())).thenReturn(List.<Object[]>of(
                 new Object[]{null, new BigDecimal("5000.00"), 1L}));
         when(paymentRepository.findPaymentReportRows(any(), any(), any(), anyBoolean(), anyBoolean(), any(),
-                anyBoolean(), any(Pageable.class)))
-                .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(7, Pageable.class), 0));
+                anyBoolean(), anyBoolean(), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(8, Pageable.class), 0));
 
         OrderReportDto card = service.getOrderReport(FROM, TO);
-        BigDecimal overall = service.getPaymentsReport(FROM, TO, null, null, null, null).totals.overall();
+        BigDecimal overall = service.getPaymentsReport(FROM, TO, null, null, null, null, null).totals.overall();
 
         assertThat(card.getTotalAmountPaid()).isEqualTo(new BigDecimal("5000.00"));
         assertThat(card.getTotalAmountPaid()).isEqualTo(overall);
@@ -218,7 +218,8 @@ class ReportServiceImplOrderReportTest {
 
         assertThat(q).contains("JOIN p.order o").contains("o.deleted = false").contains("o.tenant.id = :tenantId")
                 .contains("o.executionStatus IN (cbd.order_tracker.model.OrderExecutionStatus.ACTIVE, "
-                        + "cbd.order_tracker.model.OrderExecutionStatus.PAUSED)");
+                        + "cbd.order_tracker.model.OrderExecutionStatus.PAUSED)")
+                .doesNotContain(":includeArchived");
     }
 
     @Test

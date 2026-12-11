@@ -1,5 +1,6 @@
 package cbd.order_tracker.model.dto.response;
 
+import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.PaymentMethod;
 
 import java.math.BigDecimal;
@@ -14,6 +15,7 @@ public record PaymentReportRowDto(
         BigDecimal amount,
         LocalDate paymentDate,
         PaymentMethod paymentMethod,
-        String note
+        String note,
+        OrderExecutionStatus orderExecutionStatus
 ) {
 }

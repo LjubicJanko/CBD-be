@@ -1,6 +1,7 @@
 package cbd.order_tracker.service.impl;
 
 import cbd.order_tracker.config.TenantContext;
+import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.PaymentMethod;
 import cbd.order_tracker.model.dto.response.PaymentReportRowDto;
 import cbd.order_tracker.model.dto.response.PaymentsReportDto;
@@ -66,12 +67,12 @@ class ReportServiceImplPaymentsReportTest {
 
     private void stubRows(List<PaymentReportRowDto> rows, long totalElements) {
         when(paymentRepository.findPaymentReportRows(any(), any(), any(), anyBoolean(), anyBoolean(), any(),
-                anyBoolean(), any(Pageable.class)))
-                .thenAnswer(inv -> new PageImpl<>(rows, inv.getArgument(7, Pageable.class), totalElements));
+                anyBoolean(), anyBoolean(), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(rows, inv.getArgument(8, Pageable.class), totalElements));
     }
 
     private void stubGroups(Object[]... groups) {
-        when(paymentRepository.sumPaymentsByMethod(any(), any(), any())).thenReturn(new ArrayList<>(List.of(groups)));
+        when(paymentRepository.sumPaymentsByMethod(any(), any(), any(), anyBoolean())).thenReturn(new ArrayList<>(List.of(groups)));
     }
 
     private static Object[] group(PaymentMethod method, String sum, long count) {
@@ -80,28 +81,36 @@ class ReportServiceImplPaymentsReportTest {
 
     private static PaymentReportRowDto row(long id, String amount, String date, PaymentMethod method) {
         return new PaymentReportRowDto(id, 41L, "Hoodies", "a1b2c3d4", "Marko M", new BigDecimal(amount),
-                LocalDate.parse(date), method, null);
+                LocalDate.parse(date), method, null, OrderExecutionStatus.ACTIVE);
     }
 
     private PaymentsReportDto report() {
-        return service.getPaymentsReport(null, null, null, null, null, null);
+        return service.getPaymentsReport(null, null, null, null, null, null, null);
     }
 
     private Pageable capturedPageable() {
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(paymentRepository).findPaymentReportRows(any(), any(), any(), anyBoolean(), anyBoolean(), any(),
-                anyBoolean(), captor.capture());
+                anyBoolean(), anyBoolean(), captor.capture());
         return captor.getValue();
     }
 
+    private static Method rowsQueryMethod() throws NoSuchMethodException {
+        return PaymentRepository.class.getMethod("findPaymentReportRows", Long.class, LocalDate.class,
+                LocalDate.class, boolean.class, boolean.class, List.class, boolean.class, boolean.class, Pageable.class);
+    }
+
     private static String listQuery() throws NoSuchMethodException {
-        Method m = PaymentRepository.class.getMethod("findPaymentReportRows", Long.class, LocalDate.class,
-                LocalDate.class, boolean.class, boolean.class, List.class, boolean.class, Pageable.class);
-        return m.getAnnotation(Query.class).value();
+        return rowsQueryMethod().getAnnotation(Query.class).value();
+    }
+
+    private static String countQuery() throws NoSuchMethodException {
+        return rowsQueryMethod().getAnnotation(Query.class).countQuery();
     }
 
     private static String groupQuery() throws NoSuchMethodException {
-        Method m = PaymentRepository.class.getMethod("sumPaymentsByMethod", Long.class, LocalDate.class, LocalDate.class);
+        Method m = PaymentRepository.class.getMethod("sumPaymentsByMethod", Long.class, LocalDate.class, LocalDate.class,
+                boolean.class);
         return m.getAnnotation(Query.class).value();
     }
 
@@ -120,13 +129,13 @@ class ReportServiceImplPaymentsReportTest {
         stubGroups(group(PaymentMethod.CASH, "300.00", 3));
 
         PaymentsReportDto result = service.getPaymentsReport(LocalDate.parse("2026-09-01"),
-                LocalDate.parse("2026-09-30"), null, null, null, null);
+                LocalDate.parse("2026-09-30"), null, null, null, null, null);
 
         assertThat(result.data).hasSize(3);
         assertMoney(result.totals.overall(), "300.00");
         assertThat(result.totals.count()).isEqualTo(3);
         verify(paymentRepository).findPaymentReportRows(eq(TENANT_ID), eq(LocalDate.parse("2026-09-01")),
-                eq(LocalDate.parse("2026-09-30")), anyBoolean(), anyBoolean(), any(), anyBoolean(), any(Pageable.class));
+                eq(LocalDate.parse("2026-09-30")), anyBoolean(), anyBoolean(), any(), anyBoolean(), anyBoolean(), any(Pageable.class));
         assertThat(PaymentRepository.REPORT_BASE_WHERE)
                 .contains("p.paymentDate >= :from").contains("p.paymentDate <= :to");
     }
@@ -139,17 +148,17 @@ class ReportServiceImplPaymentsReportTest {
 
         assertThat(result.totalElements).isEqualTo(2);
         verify(paymentRepository).findPaymentReportRows(eq(TENANT_ID), eq(null), eq(null), anyBoolean(),
-                anyBoolean(), any(), anyBoolean(), any(Pageable.class));
-        verify(paymentRepository).sumPaymentsByMethod(TENANT_ID, null, null);
+                anyBoolean(), any(), anyBoolean(), anyBoolean(), any(Pageable.class));
+        verify(paymentRepository).sumPaymentsByMethod(TENANT_ID, null, null, false);
     }
 
     @Test
     void fromAfterToIsRejected() {
         assertThatThrownBy(() -> service.getPaymentsReport(LocalDate.parse("2026-10-01"),
-                LocalDate.parse("2026-09-01"), null, null, null, null))
+                LocalDate.parse("2026-09-01"), null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(paymentRepository, never()).findPaymentReportRows(any(), any(), any(), anyBoolean(), anyBoolean(),
-                any(), anyBoolean(), any(Pageable.class));
+                any(), anyBoolean(), anyBoolean(), any(Pageable.class));
     }
 
     @Test
@@ -157,7 +166,7 @@ class ReportServiceImplPaymentsReportTest {
         stubRows(List.of(row(1, "100.00", "2026-09-10", PaymentMethod.CASH)), 1);
         stubGroups(group(PaymentMethod.CASH, "100.00", 1), group(PaymentMethod.ACCOUNT, "200.00", 1));
 
-        PaymentsReportDto result = service.getPaymentsReport(null, null, "CASH", null, null, null);
+        PaymentsReportDto result = service.getPaymentsReport(null, null, "CASH", null, null, null, null);
 
         assertThat(result.data).hasSize(1);
         assertThat(result.data.get(0).paymentMethod()).isEqualTo(PaymentMethod.CASH);
@@ -165,14 +174,14 @@ class ReportServiceImplPaymentsReportTest {
         assertThat(result.totals.count()).isEqualTo(1);
         assertThat(result.totalElements).isEqualTo(1);
         verify(paymentRepository).findPaymentReportRows(eq(TENANT_ID), any(), any(), eq(true), eq(true),
-                eq(List.of(PaymentMethod.CASH)), eq(false), any(Pageable.class));
+                eq(List.of(PaymentMethod.CASH)), eq(false), anyBoolean(), any(Pageable.class));
     }
 
     @Test
     void byMethodAndBankTotalIgnoreTheMethodsFilter() {
         stubGroups(group(PaymentMethod.CASH, "100.00", 1), group(PaymentMethod.ACCOUNT, "200.00", 1));
 
-        PaymentsReportDto result = service.getPaymentsReport(null, null, "CASH", null, null, null);
+        PaymentsReportDto result = service.getPaymentsReport(null, null, "CASH", null, null, null, null);
 
         assertMoney(result.totals.byMethod().get("ACCOUNT"), "200.00");
         assertMoney(result.totals.byMethod().get("CASH"), "100.00");
@@ -208,19 +217,19 @@ class ReportServiceImplPaymentsReportTest {
         stubRows(List.of(row(2, "5.00", "2026-09-10", null)), 1);
         stubGroups(group(PaymentMethod.CASH, "10.00", 1), group(null, "5.00", 1));
 
-        PaymentsReportDto result = service.getPaymentsReport(null, null, "UNSPECIFIED", null, null, null);
+        PaymentsReportDto result = service.getPaymentsReport(null, null, "UNSPECIFIED", null, null, null, null);
 
         assertThat(result.data).hasSize(1);
         assertThat(result.data.get(0).paymentMethod()).isNull();
         assertMoney(result.totals.overall(), "5.00");
         verify(paymentRepository).findPaymentReportRows(eq(TENANT_ID), any(), any(), eq(true), eq(false),
-                any(), eq(true), any(Pageable.class));
+                any(), eq(true), anyBoolean(), any(Pageable.class));
         assertThat(PaymentRepository.METHODS_FILTER).contains("p.paymentMethod IS NULL");
     }
 
     @Test
     void unknownMethodsTokenIsRejected() {
-        assertThatThrownBy(() -> service.getPaymentsReport(null, null, "BITCOIN", null, null, null))
+        assertThatThrownBy(() -> service.getPaymentsReport(null, null, "BITCOIN", null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -248,7 +257,7 @@ class ReportServiceImplPaymentsReportTest {
         stubRows(pageRows, 120);
         stubGroups(group(PaymentMethod.CASH, "1200.00", 120));
 
-        PaymentsReportDto result = service.getPaymentsReport(null, null, null, 1, 50, null);
+        PaymentsReportDto result = service.getPaymentsReport(null, null, null, 1, 50, null, null);
 
         assertThat(result.data).hasSize(50);
         assertThat(result.totalElements).isEqualTo(120);
@@ -269,7 +278,7 @@ class ReportServiceImplPaymentsReportTest {
 
     @Test
     void ascendingSortReversesTheOrderIncludingTheIdTieBreak() {
-        service.getPaymentsReport(null, null, null, null, null, "ASC");
+        service.getPaymentsReport(null, null, null, null, null, "ASC", null);
 
         Sort sort = capturedPageable().getSort();
         assertThat(sort.getOrderFor("paymentDate").getDirection()).isEqualTo(Sort.Direction.ASC);
@@ -279,7 +288,8 @@ class ReportServiceImplPaymentsReportTest {
     @Test
     void itemShape() {
         PaymentReportRowDto item = new PaymentReportRowDto(88L, 41L, "Hoodies", "a1b2c3d4", "Marko M",
-                new BigDecimal("12000.00"), LocalDate.parse("2026-09-30"), PaymentMethod.CASH, "n");
+                new BigDecimal("12000.00"), LocalDate.parse("2026-09-30"), PaymentMethod.CASH, "n",
+                OrderExecutionStatus.ARCHIVED);
         stubRows(List.of(item), 1);
 
         PaymentReportRowDto result = report().data.get(0);
@@ -293,6 +303,7 @@ class ReportServiceImplPaymentsReportTest {
         assertThat(result.paymentDate()).isEqualTo(LocalDate.parse("2026-09-30"));
         assertThat(result.paymentMethod()).isEqualTo(PaymentMethod.CASH);
         assertThat(result.note()).isEqualTo("n");
+        assertThat(result.orderExecutionStatus()).isEqualTo(OrderExecutionStatus.ARCHIVED);
     }
 
     @Test
@@ -312,8 +323,8 @@ class ReportServiceImplPaymentsReportTest {
 
         // scoping is done in the query: the service passes the caller tenant (1) and the query filters on it
         verify(paymentRepository).findPaymentReportRows(eq(TENANT_ID), any(), any(), anyBoolean(), anyBoolean(),
-                any(), anyBoolean(), any(Pageable.class));
-        verify(paymentRepository).sumPaymentsByMethod(eq(TENANT_ID), any(), any());
+                any(), anyBoolean(), anyBoolean(), any(Pageable.class));
+        verify(paymentRepository).sumPaymentsByMethod(eq(TENANT_ID), any(), any(), anyBoolean());
         assertThat(PaymentRepository.REPORT_BASE_WHERE).contains("o.tenant.id = :tenantId");
     }
 
@@ -324,22 +335,87 @@ class ReportServiceImplPaymentsReportTest {
         }
     }
 
+    // ---- includeArchived ----
+
+    private static final String ACTIVE_AND_PAUSED = "o.executionStatus IN (cbd.order_tracker.model.OrderExecutionStatus.ACTIVE, "
+            + "cbd.order_tracker.model.OrderExecutionStatus.PAUSED)";
+
     @Test
-    void onlyPaymentsOfActiveAndPausedOrdersAreIncluded() throws NoSuchMethodException {
-        String filter = "o.executionStatus IN (cbd.order_tracker.model.OrderExecutionStatus.ACTIVE, "
-                + "cbd.order_tracker.model.OrderExecutionStatus.PAUSED)";
-        assertThat(listQuery()).contains(filter);
-        assertThat(groupQuery()).contains(filter);
-        assertThat(PaymentRepository.REPORT_BASE_WHERE).doesNotContain("ARCHIVED").doesNotContain("CANCELED");
+    void rowsCountAndGroupedTotalsAreScopedToActiveAndPausedOrdersPlusArchivedOnlyWhenIncludeArchivedIsTrue()
+            throws NoSuchMethodException {
+        String toggle = " AND (" + ACTIVE_AND_PAUSED + " OR (:includeArchived = true "
+                + "AND o.executionStatus = cbd.order_tracker.model.OrderExecutionStatus.ARCHIVED))";
+        assertThat(PaymentRepository.INCLUDE_ARCHIVED_FILTER).isEqualTo(toggle);
+        assertThat(listQuery()).contains(toggle);
+        assertThat(countQuery()).contains(toggle);
+        assertThat(groupQuery()).contains(toggle);
+        // the shared base does not fix the execution status: each query adds its own scope
+        assertThat(PaymentRepository.REPORT_BASE_WHERE).doesNotContain("executionStatus");
+    }
+
+    @Test
+    void canceledOrdersAreNeverLetThroughInEitherMode() throws NoSuchMethodException {
+        // CANCELED is never named, and the only flag-dependent branch is tied to ARCHIVED
+        assertThat(PaymentRepository.INCLUDE_ARCHIVED_FILTER).doesNotContain("CANCELED")
+                .doesNotContain(":includeArchived = true OR");
+        for (String q : List.of(listQuery(), countQuery(), groupQuery())) {
+            assertThat(q).doesNotContain("CANCELED");
+        }
+    }
+
+    @Test
+    void rowsCarryTheOrdersExecutionStatusAsTheLastProjectedValue() throws NoSuchMethodException {
+        assertThat(listQuery()).contains("p.paymentMethod, p.note, o.executionStatus) FROM");
+    }
+
+    @Test
+    void withoutIncludeArchivedBothQueriesGetFalse() {
+        report();
+
+        verify(paymentRepository).findPaymentReportRows(any(), any(), any(), anyBoolean(), anyBoolean(), any(),
+                anyBoolean(), eq(false), any(Pageable.class));
+        verify(paymentRepository).sumPaymentsByMethod(TENANT_ID, null, null, false);
+    }
+
+    @Test
+    void includeArchivedFalseIsPassedAsFalseToBothQueries() {
+        service.getPaymentsReport(null, null, null, null, null, null, false);
+
+        verify(paymentRepository).findPaymentReportRows(any(), any(), any(), anyBoolean(), anyBoolean(), any(),
+                anyBoolean(), eq(false), any(Pageable.class));
+        verify(paymentRepository).sumPaymentsByMethod(TENANT_ID, null, null, false);
+    }
+
+    @Test
+    void includeArchivedTrueIsPassedToBothTheRowsAndTheGroupedTotalsQuery() {
+        LocalDate from = LocalDate.parse("2026-09-12");
+        LocalDate to = LocalDate.parse("2026-09-13");
+
+        service.getPaymentsReport(from, to, "CASH", null, null, null, true);
+
+        verify(paymentRepository).findPaymentReportRows(eq(TENANT_ID), eq(from), eq(to), eq(true), eq(true),
+                eq(List.of(PaymentMethod.CASH)), eq(false), eq(true), any(Pageable.class));
+        verify(paymentRepository).sumPaymentsByMethod(TENANT_ID, from, to, true);
+    }
+
+    @Test
+    void includeArchivedTrueTotalsFollowTheWiderGroupedSums() {
+        stubRows(List.of(row(1, "100.00", "2026-09-10", PaymentMethod.CASH)), 1);
+        stubGroups(group(PaymentMethod.CASH, "100.00", 1), group(PaymentMethod.ACCOUNT, "50.00", 1),
+                group(PaymentMethod.INVOICE, "30.00", 1));
+
+        PaymentsReportDto result = service.getPaymentsReport(null, null, "CASH", null, null, null, true);
+
+        assertMoney(result.totals.overall(), "100.00");
+        assertThat(result.totals.count()).isEqualTo(1);
+        assertMoney(result.totals.byMethod().get("INVOICE"), "30.00");
+        assertMoney(result.totals.bankTotal(), "80.00");
     }
 
     @Test
     void paymentRowsAreLoadedAsProjectionsNotEntities() throws NoSuchMethodException {
-        Method m = PaymentRepository.class.getMethod("findPaymentReportRows", Long.class, LocalDate.class,
-                LocalDate.class, boolean.class, boolean.class, List.class, boolean.class, Pageable.class);
-
         assertThat(listQuery()).startsWith("SELECT new cbd.order_tracker.model.dto.response.PaymentReportRowDto(");
-        assertThat(m.getGenericReturnType().getTypeName()).contains("PaymentReportRowDto");
+        assertThat(rowsQueryMethod().getGenericReturnType().getTypeName()).contains("PaymentReportRowDto");
     }
 
     // ---- pagination validation ----
@@ -355,13 +431,13 @@ class ReportServiceImplPaymentsReportTest {
     @ParameterizedTest
     @CsvSource({"-1,50", "0,0", "0,101"})
     void invalidPaginationIsRejectedOnPayments(int page, int perPage) {
-        assertThatThrownBy(() -> service.getPaymentsReport(null, null, null, page, perPage, null))
+        assertThatThrownBy(() -> service.getPaymentsReport(null, null, null, page, perPage, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void perPage1IsAcceptedOnPayments() {
-        PaymentsReportDto result = service.getPaymentsReport(null, null, null, null, 1, null);
+        PaymentsReportDto result = service.getPaymentsReport(null, null, null, null, 1, null, null);
 
         assertThat(result.perPage).isEqualTo(1);
     }
@@ -369,25 +445,25 @@ class ReportServiceImplPaymentsReportTest {
     @Test
     @SuppressWarnings("unchecked")
     void methodsUnspecifiedPassesANonEmptyMethodsListToTheRepository() {
-        service.getPaymentsReport(null, null, "UNSPECIFIED", null, null, null);
+        service.getPaymentsReport(null, null, "UNSPECIFIED", null, null, null, null);
 
         ArgumentCaptor<List<PaymentMethod>> captor = ArgumentCaptor.forClass(List.class);
         verify(paymentRepository).findPaymentReportRows(any(), any(), any(), eq(true), eq(false),
-                captor.capture(), eq(true), any(Pageable.class));
+                captor.capture(), eq(true), anyBoolean(), any(Pageable.class));
         assertThat(captor.getValue()).isNotEmpty();
     }
 
     @Test
     void methodsAccountAndInvoicePassesBothEnumsInOrder() {
-        service.getPaymentsReport(null, null, "ACCOUNT,INVOICE", null, null, null);
+        service.getPaymentsReport(null, null, "ACCOUNT,INVOICE", null, null, null, null);
 
         verify(paymentRepository).findPaymentReportRows(any(), any(), any(), eq(true), eq(true),
-                eq(List.of(PaymentMethod.ACCOUNT, PaymentMethod.INVOICE)), eq(false), any(Pageable.class));
+                eq(List.of(PaymentMethod.ACCOUNT, PaymentMethod.INVOICE)), eq(false), anyBoolean(), any(Pageable.class));
     }
 
     @Test
     void perPage100IsAccepted() {
-        PaymentsReportDto result = service.getPaymentsReport(null, null, null, null, 100, null);
+        PaymentsReportDto result = service.getPaymentsReport(null, null, null, null, 100, null, null);
 
         assertThat(result.perPage).isEqualTo(100);
     }

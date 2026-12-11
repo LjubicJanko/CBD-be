@@ -42,8 +42,9 @@ public class ReportController {
             @RequestParam(required = false) String methods,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer perPage,
-            @RequestParam(required = false) String sort) {
-        return ResponseEntity.ok(reportService.getPaymentsReport(from, to, methods, page, perPage, sort));
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) Boolean includeArchived) {
+        return ResponseEntity.ok(reportService.getPaymentsReport(from, to, methods, page, perPage, sort, includeArchived));
     }
 
     @GetMapping("/unpaid-orders")
