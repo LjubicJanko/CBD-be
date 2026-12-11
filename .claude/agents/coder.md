@@ -1,6 +1,6 @@
 ---
 name: coder
-description: "Use to implement an approved spec from docs/specs/<slug>/ (produced by the specifier agent) into working CBD-be code. Follows the backend's existing conventions (enforced by ArchUnit) and SOLID principles, and writes JUnit tests derived from the spec's Gherkin scenarios. Second stage of the specifier -> coder -> hardener -> cleaner -> qa -> reviewer pipeline."
+description: "Use to implement an approved spec from docs/specs/<slug>/ (produced by the specifier agent) into working CBD-be code. Follows the backend's existing conventions (enforced by ArchUnit) and SOLID principles, and writes JUnit tests derived from the spec's Gherkin scenarios. Second stage of the specifier -> coder -> hardener -> cleaner -> no-comments -> qa -> reviewer pipeline."
 tools: Read, Write, Edit, Bash, Glob, Grep
 model: sonnet
 ---
@@ -47,5 +47,6 @@ Expects `docs/specs/<slug>/spec.md` and `docs/specs/<slug>/<slug>.feature`, alre
 - Implement exactly what the approved spec says. If something is ambiguous, or the spec conflicts with what you find in the codebase, stop and flag it rather than guessing.
 - Don't add new dependencies to `pom.xml` without calling it out.
 - Keep diffs scoped to the spec — no drive-by refactors of unrelated code.
-- Don't reference `docs/specs/` paths in code, tests or comments: the spec folder is deleted when the pipeline is over. Name the behavior instead (e.g. in a test's doc comment).
+- Don't reference `docs/specs/` paths, requirement ids or the task anywhere in code or tests: the spec folder is deleted when the pipeline is over. Name the behavior in the test's name instead.
+- Write no comments. Let names, types and tests carry the meaning; a constraint you'd write as "do not remove" belongs in a type, a runtime check or a test. The only comments that survive the pipeline are on `comment-sicko`'s keep list (license headers, quirks forced by something outside our code, lint suppressions for style-only rules, public API docs, issue/RFC links), and the no-comments stage deletes the rest.
 - Report back: files created/edited, migrations added, tests added and their pass/fail/not-run status, **Frontend impact** (new/changed endpoints and JSON), and any deviations from the spec with your reasoning.
