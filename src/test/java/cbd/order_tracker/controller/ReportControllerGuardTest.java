@@ -27,7 +27,7 @@ class ReportControllerGuardTest {
 
     private static PreAuthorize paymentsGuard() throws NoSuchMethodException {
         Method m = ReportController.class.getMethod("getPaymentsReport", LocalDate.class, LocalDate.class,
-                String.class, Integer.class, Integer.class, String.class);
+                String.class, Integer.class, Integer.class, String.class, Boolean.class);
         return m.getAnnotation(PreAuthorize.class);
     }
 
@@ -74,14 +74,14 @@ class ReportControllerGuardTest {
         PaymentsReportDto body = new PaymentsReportDto();
         LocalDate from = LocalDate.parse("2026-01-02");
         LocalDate to = LocalDate.parse("2026-03-04");
-        when(service.getPaymentsReport(from, to, "CASH,ACCOUNT", 3, 25, "asc")).thenReturn(body);
+        when(service.getPaymentsReport(from, to, "CASH,ACCOUNT", 3, 25, "asc", true)).thenReturn(body);
 
         ResponseEntity<PaymentsReportDto> response =
-                controller.getPaymentsReport(from, to, "CASH,ACCOUNT", 3, 25, "asc");
+                controller.getPaymentsReport(from, to, "CASH,ACCOUNT", 3, 25, "asc", true);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isSameAs(body);
-        verify(service).getPaymentsReport(from, to, "CASH,ACCOUNT", 3, 25, "asc");
+        verify(service).getPaymentsReport(from, to, "CASH,ACCOUNT", 3, 25, "asc", true);
     }
 
     @Test
