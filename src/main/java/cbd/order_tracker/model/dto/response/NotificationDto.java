@@ -6,10 +6,10 @@ import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderStatus;
 import lombok.Data;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * An in-app notification as the current user sees it; actorName is null for customer actions.
  * customerName and customerPhone are read live from the order and only filled for company admins
  * on EXTENSION_REQUESTED notifications; null otherwise.
  */
@@ -26,6 +26,7 @@ public class NotificationDto {
 	private OrderStatus toStatus;
 	private OrderExecutionStatus fromExecutionStatus;
 	private OrderExecutionStatus executionStatus;
+	private LocalDate dueDate;
 	private boolean read;
 	private LocalDateTime createdAt;
 	private String customerName;

@@ -1,6 +1,7 @@
 package cbd.order_tracker.util;
 
 import cbd.order_tracker.config.TenantContext;
+import cbd.order_tracker.model.DeadlineStatus;
 import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.OrderStatusHistory;
@@ -45,11 +46,6 @@ public class OrderMapper {
 	}
 
 
-	/**
-	 * For each execution-status row (non-null executionStatus), the executionStatus of the nearest earlier
-	 * execution-status row (ordered by creationTime, then id), or ACTIVE for the first one.
-	 * Keyed by identity; rows that are not execution-status rows are absent.
-	 */
 	private static Map<OrderStatusHistory, OrderExecutionStatus> derivePreviousExecutionStatuses(List<OrderStatusHistory> history) {
 		Map<OrderStatusHistory, OrderExecutionStatus> result = new IdentityHashMap<>();
 		List<OrderStatusHistory> executionRows = history.stream()
@@ -82,7 +78,6 @@ public class OrderMapper {
 			dto.setNote(orderRecord.getNote());
 			dto.setInternalNote(internalNote);
 		} else if (!internalNote) {
-			// "" (never null) so clients can tell an empty note from a hidden internal one
 			dto.setNote(orderRecord.getNote() != null ? orderRecord.getNote() : "");
 		}
 		dto.setStatus(orderRecord.getStatus());
@@ -98,6 +93,8 @@ public class OrderMapper {
 		dto.setAcquisitionCost(orderRecord.getAcquisitionCost());
 		dto.setLegalEntity(orderRecord.isLegalEntity());
 		dto.setPlannedEndingDate(orderRecord.getPlannedEndingDate());
+		dto.setDeadlineStatus(DeadlineStatus.of(orderRecord.getPlannedEndingDate(), orderRecord.getStatus(),
+				orderRecord.getExecutionStatus(), DeadlineStatus.today()));
 		BigDecimal priceForCalculation = orderRecord.isLegalEntity() ? orderRecord.getSalePriceWithTax() : orderRecord.getSalePrice();
 		BigDecimal priceDifference = orderRecord.getSalePrice().subtract(orderRecord.getAcquisitionCost());
 		BigDecimal amountLefToPay = priceForCalculation.subtract(orderRecord.getAmountPaid());

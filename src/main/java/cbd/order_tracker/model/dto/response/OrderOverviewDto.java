@@ -12,6 +12,7 @@ public class OrderOverviewDto {
 	private String name;
 	private String description;
 	private LocalDate plannedEndingDate;
+	private DeadlineStatus deadlineStatus;
 	private LocalDateTime dateWhenMovedToDone;
 	private OrderStatus status;
 	private OrderPriority priority;
@@ -44,6 +45,7 @@ public class OrderOverviewDto {
 		BigDecimal amountLefToPay = priceForCalculation.subtract(orderRecord.getAmountPaid());
 		this.setAmountLeftToPay(amountLefToPay);
 		this.extension = Boolean.TRUE.equals(orderRecord.getExtension());
+		this.deadlineStatus = DeadlineStatus.of(plannedEndingDate, status, executionStatus, DeadlineStatus.today());
 	}
 
 	public OrderOverviewDto(
@@ -80,10 +82,10 @@ public class OrderOverviewDto {
 		BigDecimal priceForCalculation = legalEntity ? salePriceWithTax : salePrice;
 		BigDecimal amountLeftToPay = priceForCalculation.subtract(amountPaid);
 		this.setAmountLeftToPay(amountLeftToPay);
+		this.deadlineStatus = DeadlineStatus.of(plannedEndingDate, status, executionStatus, DeadlineStatus.today());
 	}
 
 
-	// Getters and Setters
 	public Long getId() {
 		return id;
 	}
@@ -114,6 +116,10 @@ public class OrderOverviewDto {
 
 	public void setPlannedEndingDate(LocalDate plannedEndingDate) {
 		this.plannedEndingDate = plannedEndingDate;
+	}
+
+	public DeadlineStatus getDeadlineStatus() {
+		return deadlineStatus;
 	}
 
 	public OrderStatus getStatus() {

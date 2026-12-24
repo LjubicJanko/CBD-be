@@ -45,8 +45,11 @@ public interface OrderService {
             String sort,
             List<OrderExecutionStatus> executionStatuses,
             Integer page,
-            Integer perPage
+            Integer perPage,
+            boolean deadlineOnly
     );
+
+    DeadlineCountsDto deadlineCounts();
 
     List<OrderDTO> getAll(List<OrderStatus> statuses);
 

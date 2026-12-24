@@ -30,11 +30,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Runs the real order-list query (Spring Data + Hibernate) against an in-memory database that Hibernate drives
- * with the MySQL 8 dialect, so the generated ORDER BY is the one MySQL receives: no "nulls last" keyword
- * (MySQL 8 has none), undated rows emulated with an "is null" rank, paused orders ranked after the others.
- */
 @SpringBootTest(properties = {
 		"spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MySQLDialect",
 		"spring.jpa.properties.hibernate.session_factory.statement_inspector="
@@ -95,7 +90,7 @@ class OrderServiceImplFetchPageableSortingTest {
 
 	private List<String> names(String sortCriteria, String sort, List<OrderExecutionStatus> statuses, int perPage) {
 		PageableResponse<OrderOverviewDto> page = service.fetchPageable(
-				null, null, null, sortCriteria, sort, statuses, 0, perPage);
+				null, null, null, sortCriteria, sort, statuses, 0, perPage, false);
 		return page.data.stream().map(OrderOverviewDto::getName).toList();
 	}
 
@@ -180,14 +175,14 @@ class OrderServiceImplFetchPageableSortingTest {
 		}
 
 		PageableResponse<OrderOverviewDto> activeOnly = service.fetchPageable(
-				null, null, null, "expected-date", "asc", List.of(OrderExecutionStatus.ACTIVE), 0, 2);
+				null, null, null, "expected-date", "asc", List.of(OrderExecutionStatus.ACTIVE), 0, 2, false);
 		assertThat(activeOnly.totalElements).isEqualTo(3);
 		assertThat(activeOnly.total).isEqualTo(2);
 		assertThat(activeOnly.data).extracting(OrderOverviewDto::getExecutionStatus)
 				.containsOnly(OrderExecutionStatus.ACTIVE);
 
 		PageableResponse<OrderOverviewDto> both = service.fetchPageable(
-				null, null, null, "expected-date", "asc", BOTH, 0, 2);
+				null, null, null, "expected-date", "asc", BOTH, 0, 2, false);
 		assertThat(both.totalElements).isEqualTo(5);
 		assertThat(both.total).isEqualTo(3);
 	}
@@ -212,14 +207,14 @@ class OrderServiceImplFetchPageableSortingTest {
 	@ParameterizedTest
 	@ValueSource(ints = {1, 5, 100})
 	void perPageWithinRangeIsAccepted(int perPage) {
-		assertThat(service.fetchPageable(null, null, null, "expected-date", "asc", BOTH, 0, perPage)
+		assertThat(service.fetchPageable(null, null, null, "expected-date", "asc", BOTH, 0, perPage, false)
 				.perPage).isEqualTo(perPage);
 	}
 
 	@ParameterizedTest
 	@ValueSource(ints = {0, -1, 101})
 	void perPageOutsideRangeIsRejected(int perPage) {
-		assertThatThrownBy(() -> service.fetchPageable(null, null, null, "expected-date", "asc", BOTH, 0, perPage))
+		assertThatThrownBy(() -> service.fetchPageable(null, null, null, "expected-date", "asc", BOTH, 0, perPage, false))
 				.isInstanceOf(IllegalArgumentException.class);
 	}
 }

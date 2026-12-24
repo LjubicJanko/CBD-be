@@ -68,10 +68,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Order change notifications end to end: real security filter chain (JWT), controllers, services,
- * Spring Data queries and transactions, on the in-memory test database.
- */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -157,8 +153,6 @@ class NotificationApiIntegrationTest {
 		}
 	}
 
-	// ---------------------------------------------------------------- fixtures
-
 	private Tenant tenant(String name, String slug) {
 		Tenant t = new Tenant(name, slug);
 		t.setFeatures(new HashSet<>(Set.of(Feature.ORDERS.getKey(), Feature.ORDER_EXTENSION.getKey())));
@@ -229,8 +223,6 @@ class NotificationApiIntegrationTest {
 		call(as, post("/api/orders/changeStatus/" + order.getId()).contentType(MediaType.APPLICATION_JSON).content("{}"))
 				.andExpect(status().isOk());
 	}
-
-	// ---------------------------------------------------------------- scenarios
 
 	@Test
 	void adminMoveNotifiesOtherAdminsAndStageHoldersOnlyWithinTheTenant() throws Exception {
@@ -423,7 +415,6 @@ class NotificationApiIntegrationTest {
 		notificationRepository.saveAll(rows);
 	}
 
-	/** SQL statements run while listing one full page (a full page also runs Spring Data's count query). */
 	private long statementsToList(User as, int perPage) throws Exception {
 		Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
 		statistics.setStatisticsEnabled(true);
@@ -498,7 +489,7 @@ class NotificationApiIntegrationTest {
 		assertThat(forAdmin2).hasSize(1);
 		assertThat(forAdmin2.get(0).get("type").asText()).isEqualTo("EXECUTION_STATUS_CHANGED");
 		JsonNode prefs = json(call(admin2, get("/api/notifications/preferences")).andExpect(status().isOk()));
-		assertThat(prefs).hasSize(4);
+		assertThat(prefs).hasSize(6);
 		for (JsonNode p : prefs) {
 			assertThat(p.get("enabled").asBoolean()).isEqualTo(!"STATUS_CHANGED".equals(p.get("type").asText()));
 		}
@@ -508,10 +499,11 @@ class NotificationApiIntegrationTest {
 	void preferencesListOnlyReceivableTypes() throws Exception {
 		assertThat(json(call(admin1, get("/api/notifications/preferences")).andExpect(status().isOk())))
 				.extracting(p -> p.get("type").asText())
-				.containsExactly("EXTENSION_REQUESTED", "STATUS_CHANGED", "EXECUTION_STATUS_CHANGED", "EXTENSIONS_COMBINED");
+				.containsExactly("EXTENSION_REQUESTED", "STATUS_CHANGED", "EXECUTION_STATUS_CHANGED", "EXTENSIONS_COMBINED",
+						"ORDER_AT_RISK", "ORDER_LATE");
 		assertThat(json(call(maker, get("/api/notifications/preferences")).andExpect(status().isOk())))
 				.extracting(p -> p.get("type").asText())
-				.containsExactly("STATUS_CHANGED", "EXECUTION_STATUS_CHANGED");
+				.containsExactly("STATUS_CHANGED", "EXECUTION_STATUS_CHANGED", "ORDER_AT_RISK", "ORDER_LATE");
 		assertThat(json(call(mgr, get("/api/notifications/preferences")).andExpect(status().isOk()))).isEmpty();
 	}
 
@@ -548,7 +540,6 @@ class NotificationApiIntegrationTest {
 		call(admin2, patch("/api/notifications/" + middle.getId() + "/read").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"read\":true}")).andExpect(status().isNoContent());
 
-		// listing is newest first, paged, filterable by unread
 		JsonNode page = json(call(admin2, get("/api/notifications?unreadOnly=true&page=0&perPage=20")).andExpect(status().isOk()));
 		assertThat(page.get("data")).extracting(n -> n.get("id").asLong()).containsExactly(newest.getId(), oldest.getId());
 		assertThat(page.get("page").asInt()).isZero();
@@ -559,10 +550,8 @@ class NotificationApiIntegrationTest {
 		assertThat(paged.get("data")).extracting(n -> n.get("id").asLong()).containsExactly(oldest.getId());
 		assertThat(paged.get("total").asInt()).isEqualTo(2);
 
-		// unread count
 		assertThat(unreadCount(admin2)).isEqualTo(2);
 
-		// mark read and unread
 		call(admin2, patch("/api/notifications/" + newest.getId() + "/read").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"read\":true}")).andExpect(status().isNoContent());
 		assertThat(unreadCount(admin2)).isEqualTo(1);
@@ -570,7 +559,6 @@ class NotificationApiIntegrationTest {
 				.content("{\"read\":false}")).andExpect(status().isNoContent());
 		assertThat(unreadCount(admin2)).isEqualTo(2);
 
-		// another user's notification is not found and nothing changes
 		call(admin1, patch("/api/notifications/" + newest.getId() + "/read").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"read\":true}")).andExpect(status().isNotFound());
 		call(admin1, delete("/api/notifications/" + newest.getId())).andExpect(status().isNotFound());
@@ -578,13 +566,11 @@ class NotificationApiIntegrationTest {
 		assertThat(unreadCount(admin2)).isEqualTo(2);
 		assertThat(notificationRepository.findById(newest.getId())).isPresent();
 
-		// delete one, then all read
 		call(admin2, delete("/api/notifications/" + oldest.getId())).andExpect(status().isNoContent());
 		assertThat(notificationRepository.findById(oldest.getId())).isEmpty();
 		call(admin2, delete("/api/notifications?readOnly=true")).andExpect(status().isNoContent());
 		assertThat(rowsOf(admin2)).extracting(Notification::getId).containsExactly(newest.getId());
 
-		// mark all read
 		call(admin2, post("/api/notifications/read-all")).andExpect(status().isNoContent());
 		assertThat(unreadCount(admin2)).isZero();
 	}
@@ -610,8 +596,6 @@ class NotificationApiIntegrationTest {
 
 	@Test
 	void unauthenticatedAccessIsRejected() throws Exception {
-		// The app has no authentication entry point configured, so Spring Security answers 403 for every
-		// protected endpoint called without a token (same as /api/orders/**).
 		mvc.perform(get("/api/notifications")).andExpect(status().isForbidden());
 		mvc.perform(get("/api/notifications/unread-count")).andExpect(status().isForbidden());
 		mvc.perform(get("/api/orders/get")).andExpect(status().isForbidden());

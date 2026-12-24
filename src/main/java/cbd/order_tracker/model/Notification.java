@@ -3,12 +3,9 @@ package cbd.order_tracker.model;
 import jakarta.persistence.*;
 import lombok.Data;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/**
- * One in-app notification for one user about one order change. Holds no customer contact info,
- * prices or payments: non-admin recipients must never see those.
- */
 @Data
 @Entity
 @Table(name = "notification")
@@ -41,7 +38,6 @@ public class Notification {
 	@Column(name = "actor_type", nullable = false, length = 16)
 	private NotificationActorType actorType;
 
-	// null for customer-originated notifications
 	@Column(name = "actor_name")
 	private String actorName;
 
@@ -60,6 +56,9 @@ public class Notification {
 	@Enumerated(EnumType.STRING)
 	@Column(name = "execution_status", length = 32)
 	private OrderExecutionStatus executionStatus;
+
+	@Column(name = "due_date", columnDefinition = "DATE")
+	private LocalDate dueDate;
 
 	@Column(name = "read_at")
 	private LocalDateTime readAt;

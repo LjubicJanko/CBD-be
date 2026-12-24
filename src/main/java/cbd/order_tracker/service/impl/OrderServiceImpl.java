@@ -24,7 +24,6 @@ import cbd.order_tracker.util.OrderMapper;
 import cbd.order_tracker.util.PaymentMapper;
 import cbd.order_tracker.util.PrintFilesUrlValidator;
 import cbd.order_tracker.util.UserUtil;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,7 +84,6 @@ public class OrderServiceImpl implements OrderService {
 				.anyMatch(p -> privilege.equals(p.getName()));
 	}
 
-	/** Id of the newest history row matching the filter (the row just written), or null. */
 	private static Long latestHistoryId(List<OrderStatusHistory> history, Predicate<OrderStatusHistory> filter) {
 		return history.stream()
 				.filter(filter)
@@ -99,18 +97,12 @@ public class OrderServiceImpl implements OrderService {
 		return TenantContext.requireTenantId();
 	}
 
-	/** Active tenant by public slug, or 404. */
 	private Tenant findActiveTenantBySlug(String tenantSlug) {
 		return tenantRepository.findBySlug(tenantSlug.toLowerCase())
 				.filter(Tenant::isActive)
 				.orElseThrow(() -> new TenantNotFoundException("Tenant not found"));
 	}
 
-	/**
-	 * Runs a public (unauthenticated) order-extension action for the tenant named by the slug:
-	 * the tenant must be active and have the order-extension feature, and it is bound to
-	 * {@link TenantContext} for the duration of the action only.
-	 */
 	private <T> T inPublicExtensionTenant(String tenantSlug, Function<Tenant, T> action) {
 		Tenant tenant = findActiveTenantBySlug(tenantSlug);
 		TenantContext.setTenantId(tenant.getId());
@@ -169,18 +161,15 @@ public class OrderServiceImpl implements OrderService {
 		Set<Role> roles = userUtil.getCurrentUserRoles();
 		if (OrderMapper.isAdmin(roles)) {
 			orderRecord.setNote(order.getNote());
-			// omitted flag means "keep the stored value"
 			if (order.getInternalNote() != null) {
 				orderRecord.setInternalNote(order.getInternalNote());
 			}
 		} else if (!Boolean.TRUE.equals(orderRecord.getInternalNote())) {
-			// non-admins may edit a non-internal note but never the flag
 			orderRecord.setNote(order.getNote());
 		}
 		orderRecord.setSalePrice(order.getSalePrice());
 		orderRecord.setSalePriceWithTax(order.getSalePrice().multiply(BigDecimal.valueOf(1.2)));
 		orderRecord.setAcquisitionCost(order.getAcquisitionCost());
-		// keep the stored balances consistent with the price (same formulas as OrderRecord.addPayment)
 		BigDecimal paid = orderRecord.getAmountPaid() != null ? orderRecord.getAmountPaid() : BigDecimal.ZERO;
 		BigDecimal cost = orderRecord.getAcquisitionCost() != null ? orderRecord.getAcquisitionCost() : BigDecimal.ZERO;
 		orderRecord.setAmountLeftToPay(orderRecord.getSalePrice().subtract(paid));
@@ -216,7 +205,7 @@ public class OrderServiceImpl implements OrderService {
 			if (plannedEndingDate == null) {
 				throw new IllegalArgumentException("plannedEndingDate is required to reactivate an order without an expected completion date");
 			}
-			if (plannedEndingDate.isBefore(LocalDate.now())) {
+			if (plannedEndingDate.isBefore(DeadlineStatus.today())) {
 				throw new IllegalArgumentException("plannedEndingDate must not be in the past");
 			}
 			orderRecord.setPlannedEndingDate(plannedEndingDate);
@@ -254,7 +243,6 @@ public class OrderServiceImpl implements OrderService {
 	@Override
 	public OrderDTO changeStatus(Long id, String closingComment, String postalCode, String postalService, String printFilesUrl) {
 		OrderRecord orderRecord = findOrderForCurrentTenant(id);
-		// validate before any mutation (closingComment, user, status, history)
 		String link = PrintFilesUrlValidator.normalize(printFilesUrl);
 		if (link != null) {
 			PrintFilesUrlValidator.validate(link);
@@ -370,19 +358,24 @@ public class OrderServiceImpl implements OrderService {
 			String sort,
 			List<OrderExecutionStatus> executionStatuses,
 			Integer page,
-			Integer perPage) {
+			Integer perPage,
+			boolean deadlineOnly) {
 		if (executionStatuses == null || executionStatuses.isEmpty()) {
 			executionStatuses = List.of(OrderExecutionStatus.ACTIVE, OrderExecutionStatus.PAUSED);
 		}
 		if (perPage == null || perPage < 1 || perPage > MAX_PER_PAGE) {
 			throw new IllegalArgumentException("perPage must be between 1 and " + MAX_PER_PAGE);
 		}
+		if (deadlineOnly) {
+			return toPageableResponse(page, perPage, orderRepository.findDeadlineOverview(searchTerm, statuses, priorities,
+					DeadlineStatus.lastAtRiskDate(DeadlineStatus.today()), TenantContext.requireTenantId(),
+					PageRequest.of(page, perPage)));
+		}
 		var direction = "asc".equalsIgnoreCase(sort) ? Sort.Direction.ASC : Sort.Direction.DESC;
 		Sort orderSort;
 		if ("creation-date".equals(sortCriteria)) {
 			orderSort = Sort.by(direction, "creationTime").and(Sort.by("id"));
 		} else {
-			// Expected-date sort: paused orders after non-paused ones, undated orders last in both directions.
 			// MySQL 8 has no NULLS LAST, and Spring Data drops it for this query, so the null rank is explicit.
 			orderSort = JpaSort.unsafe(Sort.Direction.ASC, PAUSED_LAST_RANK, UNDATED_LAST_RANK)
 					.and(Sort.by(direction, "plannedEndingDate"))
@@ -392,8 +385,20 @@ public class OrderServiceImpl implements OrderService {
 		Page<OrderOverviewDto> orderDtos = orderRepository.findOverviewBySearchAndFilters(
 				searchTerm, statuses, priorities, executionStatuses, TenantContext.requireTenantId(), pageRequest);
 
+		return toPageableResponse(page, perPage, orderDtos);
+	}
+
+	private static PageableResponse<OrderOverviewDto> toPageableResponse(Integer page, Integer perPage,
+			Page<OrderOverviewDto> orderDtos) {
 		return new PageableResponse<>(page, perPage, orderDtos.getTotalPages(),
 				orderDtos.getTotalElements(), orderDtos.getContent());
+	}
+
+	@Transactional(readOnly = true)
+	@Override
+	public DeadlineCountsDto deadlineCounts() {
+		LocalDate today = DeadlineStatus.today();
+		return orderRepository.countDeadlines(today, DeadlineStatus.lastAtRiskDate(today), TenantContext.requireTenantId());
 	}
 
 	@Transactional(readOnly = true)
@@ -423,7 +428,6 @@ public class OrderServiceImpl implements OrderService {
 	@Override
 	public OrderTrackingDTO getOrderByTrackingId(String tenantSlug, String trackingId) {
 		Tenant tenant = findActiveTenantBySlug(tenantSlug);
-		// Public order tracking belongs to the order-extension module.
 		featureGuard.requireFeature(tenant, Feature.ORDER_EXTENSION.getKey());
 		Long tid = tenant.getId();
 		OrderRecord orderRecord = orderRepository.findByTrackingId(trackingId, tid)
@@ -566,7 +570,6 @@ public class OrderServiceImpl implements OrderService {
 		orderRecord.setPostalService(dto.getPostalService());
 		orderRecord.setPostalCode(dto.getPostalCode());
 
-		// Update the SHIPPED status history entry as well
 		List<OrderStatusHistory> history = statusHistoryRepository.findByOrderId(id);
 		history.stream()
 				.filter(h -> h.getStatus() == OrderStatus.SHIPPED)
@@ -598,7 +601,6 @@ public class OrderServiceImpl implements OrderService {
 
 		orderRecord.setPrintFilesUrl(link);
 
-		// Overwrite the PRINT_READY status history entry as well (no new audit event)
 		List<OrderStatusHistory> history = statusHistoryRepository.findByOrderId(id);
 		history.stream()
 				.filter(h -> h.getStatus() == OrderStatus.PRINT_READY)

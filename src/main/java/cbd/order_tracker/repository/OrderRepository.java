@@ -4,11 +4,13 @@ import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderPriority;
 import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.OrderStatus;
+import cbd.order_tracker.model.dto.response.DeadlineCountsDto;
 import cbd.order_tracker.model.dto.response.OrderOverviewDto;
 import cbd.order_tracker.model.dto.response.UnpaidOrderRowDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -40,14 +42,20 @@ public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 	@Query("SELECT o FROM OrderRecord o WHERE (o.name LIKE %:nameTerm% OR o.description LIKE %:descriptionTerm%) AND o.deleted = false AND o.tenant.id = :tenantId")
 	Page<OrderRecord> findByNameContainingOrDescriptionContaining(@Param("nameTerm") String nameTerm, @Param("descriptionTerm") String descriptionTerm, @Param("tenantId") Long tenantId, Pageable pageable);
 
-	@Query("SELECT new cbd.order_tracker.model.dto.response.OrderOverviewDto(" +
+	String OVERVIEW_SELECT = "SELECT new cbd.order_tracker.model.dto.response.OrderOverviewDto(" +
 			"o.id, o.name, o.description, o.plannedEndingDate, o.status, o.priority, o.executionStatus, " +
 			"o.dateWhenMovedToDone, o.postalCode, o.postalService, o.salePrice, o.salePriceWithTax, " +
 			"o.legalEntity, o.amountPaid, o.extension, o.printFilesUrl) " +
-			"FROM OrderRecord o " +
-			"WHERE (:searchTerm IS NULL OR o.name LIKE %:searchTerm% OR o.description LIKE %:searchTerm%) AND " +
+			"FROM OrderRecord o ";
+	String OVERVIEW_FILTERS = "(:searchTerm IS NULL OR o.name LIKE %:searchTerm% OR o.description LIKE %:searchTerm%) AND " +
 			"(:statuses IS NULL OR o.status IN :statuses) AND " +
-			"(:priorities IS NULL OR o.priority IN :priorities) AND " +
+			"(:priorities IS NULL OR o.priority IN :priorities) AND ";
+	String DEADLINE_ELIGIBLE = "o.deleted = false " +
+			"AND o.executionStatus = cbd.order_tracker.model.OrderExecutionStatus.ACTIVE " +
+			"AND o.status NOT IN (cbd.order_tracker.model.OrderStatus.SHIPPED, cbd.order_tracker.model.OrderStatus.DONE)";
+	String DEADLINE_WINDOW = DEADLINE_ELIGIBLE + " AND o.plannedEndingDate <= :lastAtRiskDate AND o.tenant.id = :tenantId";
+
+	@Query(OVERVIEW_SELECT + "WHERE " + OVERVIEW_FILTERS +
 			"(:executionStatuses IS NULL OR o.executionStatus IN :executionStatuses) AND " +
 			"o.deleted = false AND o.tenant.id = :tenantId")
 	Page<OrderOverviewDto> findOverviewBySearchAndFilters(
@@ -58,6 +66,44 @@ public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 			@Param("tenantId") Long tenantId,
 			Pageable pageable
 	);
+
+	@Query(OVERVIEW_SELECT + "WHERE " + OVERVIEW_FILTERS + DEADLINE_WINDOW + " ORDER BY o.plannedEndingDate ASC, o.id ASC")
+	Page<OrderOverviewDto> findDeadlineOverview(
+			@Param("searchTerm") String searchTerm,
+			@Param("statuses") List<OrderStatus> statuses,
+			@Param("priorities") List<OrderPriority> priorities,
+			@Param("lastAtRiskDate") LocalDate lastAtRiskDate,
+			@Param("tenantId") Long tenantId,
+			Pageable pageable
+	);
+
+	@Query("SELECT new cbd.order_tracker.model.dto.response.DeadlineCountsDto(" +
+			"COALESCE(SUM(CASE WHEN o.plannedEndingDate < :today THEN 1 ELSE 0 END), 0), " +
+			"COALESCE(SUM(CASE WHEN o.plannedEndingDate >= :today THEN 1 ELSE 0 END), 0)) " +
+			"FROM OrderRecord o WHERE " + DEADLINE_WINDOW)
+	DeadlineCountsDto countDeadlines(@Param("today") LocalDate today,
+			@Param("lastAtRiskDate") LocalDate lastAtRiskDate, @Param("tenantId") Long tenantId);
+
+	interface DeadlineCandidate {
+		Long getId();
+
+		LocalDate getPlannedEndingDate();
+	}
+
+	@Query("SELECT o.id AS id, o.plannedEndingDate AS plannedEndingDate FROM OrderRecord o WHERE " + DEADLINE_WINDOW +
+			" ORDER BY o.plannedEndingDate ASC, o.id ASC")
+	List<DeadlineCandidate> findDeadlineCandidates(@Param("lastAtRiskDate") LocalDate lastAtRiskDate,
+			@Param("tenantId") Long tenantId);
+
+	@Modifying
+	@Query("UPDATE OrderRecord o SET o.lateAlertedFor = :date WHERE o.id = :id AND o.plannedEndingDate = :date " +
+			"AND (o.lateAlertedFor IS NULL OR o.lateAlertedFor <> :date) AND " + DEADLINE_ELIGIBLE)
+	int claimLateAlert(@Param("id") Long id, @Param("date") LocalDate date);
+
+	@Modifying
+	@Query("UPDATE OrderRecord o SET o.atRiskAlertedFor = :date WHERE o.id = :id AND o.plannedEndingDate = :date " +
+			"AND (o.atRiskAlertedFor IS NULL OR o.atRiskAlertedFor <> :date) AND " + DEADLINE_ELIGIBLE)
+	int claimAtRiskAlert(@Param("id") Long id, @Param("date") LocalDate date);
 
 	@Query("SELECT o FROM OrderRecord o WHERE o.status = cbd.order_tracker.model.OrderStatus.DONE " +
 			"AND o.executionStatus <> cbd.order_tracker.model.OrderExecutionStatus.CANCELED " +
@@ -81,7 +127,6 @@ public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 			"AND o.tenant.id = :tenantId")
 	Object[] getOrderReport(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to, @Param("tenantId") Long tenantId);
 
-	// Single source of truth for the unpaid list and the Outstanding card. Never reads the stored amountLeftToPay column.
 	String UNPAID_BALANCE = "(CASE WHEN o.legalEntity = true THEN COALESCE(o.salePriceWithTax, 0) ELSE COALESCE(o.salePrice, 0) END " +
 			"- COALESCE(o.amountPaid, 0))";
 	String UNPAID_BASE_WHERE = "WHERE o.deleted = false AND o.tenant.id = :tenantId " +
@@ -126,7 +171,6 @@ public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 			@Param("paymentTo") LocalDate paymentTo,
 			Pageable pageable);
 
-	/** Unrounded sum of the unpaid balances over the whole filtered set (null when empty). */
 	@Query("SELECT SUM(" + UNPAID_BALANCE + ") FROM OrderRecord o " + UNPAID_BASE_WHERE + UNPAID_NO_PAYMENTS_IN_RANGE)
 	BigDecimal sumUnpaidBalance(
 			@Param("tenantId") Long tenantId,
@@ -136,15 +180,9 @@ public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 			@Param("paymentFrom") LocalDate paymentFrom,
 			@Param("paymentTo") LocalDate paymentTo);
 
-	/**
-	 * Outstanding card total: same WHERE and balance expression as the unpaid list (creation-date range).
-	 * Rows with a balance <= 0 are excluded by the shared WHERE, which is equivalent to
-	 * SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END) but avoids mixed-type CASE literals. Null when empty.
-	 */
 	@Query("SELECT SUM(" + UNPAID_BALANCE + ") FROM OrderRecord o " + UNPAID_BASE_WHERE)
 	BigDecimal getOutstandingTotal(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to, @Param("tenantId") Long tenantId);
 
-	/** The customer's name and phone of an order; never its address. */
 	interface CustomerContactView {
 		Long getId();
 
@@ -153,12 +191,8 @@ public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 		String getPhoneNumber();
 	}
 
-	/**
-	 * Customer name and phone of the given orders in one tenant, in one query. Native on purpose: the
-	 * entity's deleted restriction does not apply, so soft-deleted (combined-away) orders still resolve.
-	 */
 	@Query(value = "SELECT o.id AS id, o.full_name AS fullName, o.phone_number AS phoneNumber " +
 			"FROM order_record o WHERE o.tenant_id = :tenantId AND o.id IN (:ids)", nativeQuery = true)
-	List<CustomerContactView> findCustomerContacts(@Param("tenantId") Long tenantId, @Param("ids") Collection<Long> ids);
+	List<CustomerContactView> findCustomerContactsIncludingDeleted(@Param("tenantId") Long tenantId, @Param("ids") Collection<Long> ids);
 
 }

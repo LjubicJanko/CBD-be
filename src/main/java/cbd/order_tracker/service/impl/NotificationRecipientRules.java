@@ -14,15 +14,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * Who receives which order change notification, and which types a user can ever receive.
- * Pure rules over a stored user's roles and privileges; no data access.
- */
 final class NotificationRecipientRules {
 
 	static final String ADMIN_ROLE = "company_admin";
 
-	/** The privilege that moves an order out of each stage (DONE has none). */
 	private static final Map<OrderStatus, String> MOVE_OUT_PRIVILEGE = new EnumMap<>(Map.of(
 			OrderStatus.PENDING, "move-to-print-ready",
 			OrderStatus.DESIGN, "move-to-print-ready",
@@ -32,15 +27,15 @@ final class NotificationRecipientRules {
 			OrderStatus.SHIP_READY, "move-to-shipped",
 			OrderStatus.SHIPPED, "move-to-done"));
 
+	private static final Set<OrderStatus> DEADLINE_STAGES = EnumSet.range(OrderStatus.PENDING, OrderStatus.SHIP_READY);
+
 	private NotificationRecipientRules() {
 	}
 
-	/** The details of one change that the rules look at. */
 	record Change(NotificationType type, Integer actorId, boolean actorIsAdmin,
 			OrderStatus fromStatus, OrderStatus toStatus, OrderStatus currentStatus) {
 	}
 
-	/** Role {@code company_admin}, for a stored user (superadmin impersonation is not a role). */
 	static boolean isAdmin(Collection<Role> roles) {
 		return roles != null && roles.stream().anyMatch(role -> ADMIN_ROLE.equals(role.getName()));
 	}
@@ -62,10 +57,10 @@ final class NotificationRecipientRules {
 					&& (canActOn(privileges, change.fromStatus()) || canActOn(privileges, change.toStatus()));
 			case EXECUTION_STATUS_CHANGED -> change.actorIsAdmin() && canActOn(privileges, change.currentStatus());
 			case EXTENSIONS_COMBINED -> change.actorIsAdmin() && canActOn(privileges, OrderStatus.PENDING);
+			case ORDER_AT_RISK, ORDER_LATE -> canActOn(privileges, change.currentStatus());
 		};
 	}
 
-	/** The types a user with these roles can ever receive, in enum order. */
 	static Set<NotificationType> receivableTypes(Collection<Role> roles) {
 		if (isAdmin(roles)) {
 			return EnumSet.allOf(NotificationType.class);
@@ -79,6 +74,10 @@ final class NotificationRecipientRules {
 		if (canActOn(privileges, OrderStatus.PENDING)) {
 			types.add(NotificationType.EXTENSION_REQUESTED);
 			types.add(NotificationType.EXTENSIONS_COMBINED);
+		}
+		if (DEADLINE_STAGES.stream().anyMatch(stage -> canActOn(privileges, stage))) {
+			types.add(NotificationType.ORDER_AT_RISK);
+			types.add(NotificationType.ORDER_LATE);
 		}
 		return types;
 	}
