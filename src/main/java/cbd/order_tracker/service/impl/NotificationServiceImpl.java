@@ -2,6 +2,7 @@ package cbd.order_tracker.service.impl;
 
 import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.exceptions.NotificationNotFoundException;
+import cbd.order_tracker.exceptions.OrderNotFoundException;
 import cbd.order_tracker.model.Notification;
 import cbd.order_tracker.model.NotificationActorType;
 import cbd.order_tracker.model.NotificationPreference;
@@ -32,6 +33,7 @@ import org.springframework.security.authentication.AuthenticationCredentialsNotF
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -52,22 +54,20 @@ public class NotificationServiceImpl implements NotificationService {
 	private final UserRepository userRepository;
 	private final OrderRepository orderRepository;
 
-	// ------------------------------------------------------------------ fan-out
-
 	@Transactional
 	@Override
-	public void notifyExtensionRequested(OrderRecord order, Long historyId) {
+	public void notifyExtensionRequested(OrderRecord order, Long pendingHistoryId) {
 		Change change = new Change(NotificationType.EXTENSION_REQUESTED, null, false, null, null, order.getStatus());
-		fanOut(order, change, historyId, NotificationActorType.CUSTOMER, null, n -> { });
+		fanOut(order, change, pendingHistoryId, NotificationActorType.CUSTOMER, null, n -> { });
 	}
 
 	@Transactional
 	@Override
-	public void notifyStatusChanged(OrderRecord order, OrderStatus fromStatus, OrderStatus toStatus, Long historyId) {
+	public void notifyStatusChanged(OrderRecord order, OrderStatus fromStatus, OrderStatus toStatus, Long newStatusHistoryId) {
 		User actor = UserUtil.getCurrentUser();
 		Change change = new Change(NotificationType.STATUS_CHANGED, actorId(actor), actorIsAdmin(actor),
 				fromStatus, toStatus, order.getStatus());
-		fanOut(order, change, historyId, NotificationActorType.STAFF, UserUtil.getCurrentUserName(), n -> {
+		fanOut(order, change, newStatusHistoryId, NotificationActorType.STAFF, UserUtil.getCurrentUserName(), n -> {
 			n.setFromStatus(fromStatus);
 			n.setToStatus(toStatus);
 		});
@@ -76,11 +76,11 @@ public class NotificationServiceImpl implements NotificationService {
 	@Transactional
 	@Override
 	public void notifyExecutionStatusChanged(OrderRecord order, OrderExecutionStatus fromExecutionStatus,
-			OrderExecutionStatus executionStatus, Long historyId) {
+			OrderExecutionStatus executionStatus, Long executionStatusHistoryId) {
 		User actor = UserUtil.getCurrentUser();
 		Change change = new Change(NotificationType.EXECUTION_STATUS_CHANGED, actorId(actor), actorIsAdmin(actor),
 				null, null, order.getStatus());
-		fanOut(order, change, historyId, NotificationActorType.STAFF, UserUtil.getCurrentUserName(), n -> {
+		fanOut(order, change, executionStatusHistoryId, NotificationActorType.STAFF, UserUtil.getCurrentUserName(), n -> {
 			n.setFromExecutionStatus(fromExecutionStatus);
 			n.setExecutionStatus(executionStatus);
 		});
@@ -88,27 +88,40 @@ public class NotificationServiceImpl implements NotificationService {
 
 	@Transactional
 	@Override
-	public void notifyExtensionsCombined(OrderRecord mainOrder, Long historyId) {
+	public void notifyExtensionsCombined(OrderRecord mainOrder, Long combinedHistoryId) {
 		User actor = UserUtil.getCurrentUser();
 		Change change = new Change(NotificationType.EXTENSIONS_COMBINED, actorId(actor), actorIsAdmin(actor),
 				null, null, mainOrder.getStatus());
-		fanOut(mainOrder, change, historyId, NotificationActorType.STAFF, UserUtil.getCurrentUserName(), n -> { });
+		fanOut(mainOrder, change, combinedHistoryId, NotificationActorType.STAFF, UserUtil.getCurrentUserName(), n -> { });
+	}
+
+	@Transactional
+	@Override
+	public boolean alertDeadline(Long orderId, LocalDate dueDate, NotificationType type) {
+		int claimed = switch (type) {
+			case ORDER_LATE -> orderRepository.claimLateAlert(orderId, dueDate);
+			case ORDER_AT_RISK -> orderRepository.claimAtRiskAlert(orderId, dueDate);
+			default -> throw new IllegalArgumentException(type + " is not a deadline notification type");
+		};
+		if (claimed == 0) {
+			return false;
+		}
+		OrderRecord order = orderRepository.findById(orderId)
+				.orElseThrow(() -> new OrderNotFoundException("Order not found with id: " + orderId));
+		Change change = new Change(type, null, false, null, null, order.getStatus());
+		fanOut(order, change, null, NotificationActorType.SYSTEM, null, n -> n.setDueDate(dueDate));
+		return true;
 	}
 
 	private static Integer actorId(User actor) {
 		return actor != null ? actor.getId() : null;
 	}
 
-	/** Superadmin (also when impersonating a tenant) counts as an admin actor, like OrderMapper.isAdmin. */
 	private static boolean actorIsAdmin(User actor) {
 		return TenantContext.isSuperadmin()
 				|| (actor != null && (actor.isSuperadmin() || NotificationRecipientRules.isAdmin(actor.getRoles())));
 	}
 
-	/**
-	 * One query for the order's tenant users (roles + privileges), one for the users who switched the
-	 * type off, then a single saveAll. Runs in the caller's transaction.
-	 */
 	private void fanOut(OrderRecord order, Change change, Long historyId, NotificationActorType actorType,
 			String actorName, Consumer<Notification> details) {
 		if (order.getTenant() == null || order.getTenant().getId() == null) {
@@ -145,13 +158,10 @@ public class NotificationServiceImpl implements NotificationService {
 		}
 	}
 
-	// ------------------------------------------------------------------ current user's notifications
-
-	/** The current user's id and tenant, or null when they cannot have notifications (superadmin, no tenant). */
 	private record Owner(Long tenantId, Integer userId, User user) {
 	}
 
-	private static Owner owner() {
+	private static Owner ownerOrNull() {
 		User user = UserUtil.getCurrentUser();
 		if (user == null) {
 			throw new AuthenticationCredentialsNotFoundException("No authenticated user");
@@ -172,7 +182,7 @@ public class NotificationServiceImpl implements NotificationService {
 		if (perPage == null || perPage < 1 || perPage > MAX_PER_PAGE) {
 			throw new IllegalArgumentException("perPage must be between 1 and " + MAX_PER_PAGE);
 		}
-		Owner owner = owner();
+		Owner owner = ownerOrNull();
 		if (owner == null) {
 			return new PageableResponse<>(page, perPage, 0, 0L, List.of());
 		}
@@ -184,10 +194,6 @@ public class NotificationServiceImpl implements NotificationService {
 				result.getContent().stream().map(n -> withListTimeData(NotificationMapper.toDto(n), n, contacts)).toList());
 	}
 
-	/**
-	 * Contact info of the page's EXTENSION_REQUESTED orders, in one tenant-scoped query, read live so
-	 * later contact corrections show. Only company admins see it; everyone else gets an empty map.
-	 */
 	private Map<Long, CustomerContactView> customerContacts(Owner owner, List<Notification> notifications) {
 		if (!NotificationRecipientRules.isAdmin(owner.user().getRoles())) {
 			return Map.of();
@@ -199,11 +205,10 @@ public class NotificationServiceImpl implements NotificationService {
 		if (orderIds.isEmpty()) {
 			return Map.of();
 		}
-		return orderRepository.findCustomerContacts(owner.tenantId(), orderIds).stream()
+		return orderRepository.findCustomerContactsIncludingDeleted(owner.tenantId(), orderIds).stream()
 				.collect(Collectors.toMap(CustomerContactView::getId, c -> c, (a, b) -> a));
 	}
 
-	/** The one place where a notification type adds data that is not stored on the notification. */
 	private static NotificationDto withListTimeData(NotificationDto dto, Notification notification,
 			Map<Long, CustomerContactView> contacts) {
 		if (notification.getType() == NotificationType.EXTENSION_REQUESTED) {
@@ -227,7 +232,7 @@ public class NotificationServiceImpl implements NotificationService {
 	@Transactional(readOnly = true)
 	@Override
 	public UnreadCountDto unreadCount() {
-		Owner owner = owner();
+		Owner owner = ownerOrNull();
 		if (owner == null) {
 			return new UnreadCountDto(0);
 		}
@@ -249,7 +254,7 @@ public class NotificationServiceImpl implements NotificationService {
 	@Transactional
 	@Override
 	public void markAllRead() {
-		Owner owner = owner();
+		Owner owner = ownerOrNull();
 		if (owner != null) {
 			notificationRepository.updateAllUnreadAsRead(owner.tenantId(), owner.userId(), LocalDateTime.now());
 		}
@@ -267,14 +272,14 @@ public class NotificationServiceImpl implements NotificationService {
 		if (!readOnly) {
 			throw new IllegalArgumentException("Only readOnly=true is supported");
 		}
-		Owner owner = owner();
+		Owner owner = ownerOrNull();
 		if (owner != null) {
 			notificationRepository.deleteAllRead(owner.tenantId(), owner.userId());
 		}
 	}
 
 	private Notification findOwned(Long id) {
-		Owner owner = owner();
+		Owner owner = ownerOrNull();
 		if (owner == null) {
 			throw new NotificationNotFoundException("Notification not found");
 		}
@@ -282,12 +287,10 @@ public class NotificationServiceImpl implements NotificationService {
 				.orElseThrow(() -> new NotificationNotFoundException("Notification not found"));
 	}
 
-	// ------------------------------------------------------------------ preferences
-
 	@Transactional(readOnly = true)
 	@Override
 	public List<NotificationPreferenceDto> getPreferences() {
-		Owner owner = owner();
+		Owner owner = ownerOrNull();
 		if (owner == null) {
 			return List.of();
 		}
@@ -297,7 +300,7 @@ public class NotificationServiceImpl implements NotificationService {
 	@Transactional
 	@Override
 	public List<NotificationPreferenceDto> updatePreferences(List<NotificationPreferenceReqDto> preferences) {
-		Owner owner = owner();
+		Owner owner = ownerOrNull();
 		Set<NotificationType> receivable = owner == null
 				? Set.of()
 				: NotificationRecipientRules.receivableTypes(owner.user().getRoles());
@@ -325,8 +328,6 @@ public class NotificationServiceImpl implements NotificationService {
 				.map(type -> new NotificationPreferenceDto(type, stored.getOrDefault(type, true)))
 				.toList();
 	}
-
-	// ------------------------------------------------------------------ retention
 
 	@Transactional
 	@Override

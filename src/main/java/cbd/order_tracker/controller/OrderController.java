@@ -47,9 +47,14 @@ public class OrderController {
 			@RequestParam(required = false) String sort,
 			@RequestParam(required = true) Integer page,
 			@RequestParam(required = true) Integer perPage,
-			@RequestParam(required = false) List<OrderExecutionStatus> executionStatuses) {
-		// An empty executionStatuses filter defaults to ACTIVE + PAUSED in the service.
-		return ResponseEntity.ok(orderService.fetchPageable(searchTerm, statuses, priorities, sortCriteria, sort, executionStatuses, page, perPage));
+			@RequestParam(required = false) List<OrderExecutionStatus> executionStatuses,
+			@RequestParam(defaultValue = "false") boolean deadlineOnly) {
+		return ResponseEntity.ok(orderService.fetchPageable(searchTerm, statuses, priorities, sortCriteria, sort, executionStatuses, page, perPage, deadlineOnly));
+	}
+
+	@GetMapping("/deadlineCounts")
+	public DeadlineCountsDto deadlineCounts() {
+		return orderService.deadlineCounts();
 	}
 
 	@GetMapping("/payments/{id}")

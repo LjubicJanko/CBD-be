@@ -33,11 +33,13 @@ import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.dto.request.PaymentRequestDto;
 import cbd.order_tracker.model.dto.request.RegisterUserDto;
 import cbd.order_tracker.model.dto.response.BannerResDto;
+import cbd.order_tracker.model.dto.response.DeadlineCountsDto;
 import cbd.order_tracker.model.dto.response.LoginResponse;
 import cbd.order_tracker.model.dto.response.NotificationDto;
 import cbd.order_tracker.model.dto.response.NotificationPreferenceDto;
 import cbd.order_tracker.model.dto.response.OrderDTO;
 import cbd.order_tracker.model.dto.response.OrderExtensionDto;
+import cbd.order_tracker.model.dto.response.OrderOverviewDto;
 import cbd.order_tracker.model.dto.response.OrderStatusHistoryDTO;
 import cbd.order_tracker.model.dto.response.OrderTrackingDTO;
 import cbd.order_tracker.model.dto.response.PageableResponse;
@@ -105,18 +107,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * HTTP contract of the main endpoints: the request JSON the frontend (CBD-fe) sends is bound
- * to the right values, and each response has exactly the JSON properties it has today.
- * A failing key-set assertion means an API shape change: update the frontend types with it.
- *
- * <p>Runs the real controllers, the real {@link GlobalExceptionHandler}, Bean Validation and a
- * Jackson setup equal to Spring Boot's defaults; services are mocked and security filters are
- * out of scope (covered by the controller guard tests).
- */
 class ApiContractTest {
 
-	// Spring Boot's JacksonAutoConfiguration defaults: ISO dates, unknown properties ignored.
 	private final ObjectMapper mapper = Jackson2ObjectMapperBuilder.json()
 			.featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
 			.build();
@@ -154,8 +146,6 @@ class ApiContractTest {
 				.setMessageConverters(new ByteArrayHttpMessageConverter(), new MappingJackson2HttpMessageConverter(mapper))
 				.build();
 	}
-
-	// ---------------------------------------------------------------- fixtures
 
 	private static Role role() {
 		Privilege privilege = new Privilege("order-create");
@@ -212,8 +202,6 @@ class ApiContractTest {
 		return o;
 	}
 
-	// ---------------------------------------------------------------- helpers
-
 	private JsonNode json(ResultActions result) throws Exception {
 		MvcResult r = result.andReturn();
 		return mapper.readTree(r.getResponse().getContentAsString());
@@ -232,7 +220,7 @@ class ApiContractTest {
 	private static final Set<String> PRIVILEGE_KEYS = Set.of("id", "name");
 	private static final Set<String> PAYMENT_KEYS = Set.of("id", "payer", "amount", "paymentDate", "paymentMethod", "note");
 	private static final Set<String> ORDER_KEYS = Set.of(
-			"id", "name", "description", "note", "internalNote", "plannedEndingDate", "pausingComment", "status",
+			"id", "name", "description", "note", "internalNote", "plannedEndingDate", "deadlineStatus", "pausingComment", "status",
 			"priority", "executionStatus", "trackingId", "statusHistory", "payments", "legalEntity",
 			"acquisitionCost", "salePrice", "salePriceWithTax", "priceDifference", "amountPaid", "amountLeftToPay",
 			"postalCode", "postalService", "printFilesUrl", "contactInfo", "extension");
@@ -250,8 +238,6 @@ class ApiContractTest {
 		assertThat(role.get("name").asText()).isEqualTo("company_admin");
 		assertThat(keys(role.get("privileges").get(0))).isEqualTo(PRIVILEGE_KEYS);
 	}
-
-	// ---------------------------------------------------------------- auth + users
 
 	@Test
 	void login() throws Exception {
@@ -335,9 +321,6 @@ class ApiContractTest {
 		assertThat(captor.getValue().getNewPassword()).isEqualTo("b");
 	}
 
-	// ---------------------------------------------------------------- orders
-
-	/** Exactly what CBD-fe's CreateOrder type sends. */
 	private static final String CREATE_ORDER_JSON = """
 			{"name":"Dres","description":"10 kom","note":"n","internalNote":true,"plannedEndingDate":"2026-12-24",
 			 "legalEntity":true,"acquisitionCost":40,"salePrice":100,"priority":"HIGH"}
@@ -381,7 +364,6 @@ class ApiContractTest {
 	@Test
 	void updateOrderAcceptsTheFullOrderTheFrontendSendsBack() throws Exception {
 		when(orderService.updateOrder(eq(7L), any())).thenReturn(order());
-		// CBD-fe sends the whole Order object it received; server-owned fields must be ignored.
 		com.fasterxml.jackson.databind.node.ObjectNode order = mapper.valueToTree(order());
 		order.put("name", "Novi dres");
 		order.put("salePrice", 150);
@@ -468,11 +450,67 @@ class ApiContractTest {
 
 	@Test
 	void fetchPageableOutOfRangePerPageIsA400() throws Exception {
-		when(orderService.fetchPageable(any(), any(), any(), any(), any(), any(), any(), eq(101)))
+		when(orderService.fetchPageable(any(), any(), any(), any(), any(), any(), any(), eq(101), eq(false)))
 				.thenThrow(new IllegalArgumentException("perPage must be between 1 and 100"));
 
 		mvc.perform(get("/api/orders/fetchPageable").param("page", "0").param("perPage", "101"))
 				.andExpect(status().isBadRequest());
+	}
+
+	private static final Set<String> OVERVIEW_KEYS = Set.of("id", "name", "description", "plannedEndingDate",
+			"deadlineStatus", "dateWhenMovedToDone", "status", "priority", "executionStatus", "amountLeftToPay",
+			"postalCode", "postalService", "printFilesUrl", "extension");
+
+	private static OrderOverviewDto overview() {
+		return new OrderOverviewDto(7L, "Dres", "10 kom", LocalDate.parse("2020-01-01"), OrderStatus.DESIGN,
+				OrderPriority.HIGH, OrderExecutionStatus.ACTIVE, null, null, null, BigDecimal.TEN, BigDecimal.TEN,
+				false, BigDecimal.ZERO, false, null);
+	}
+
+	@Test
+	void fetchPageableRowsCarryTheDeadlineStatus() throws Exception {
+		when(orderService.fetchPageable(any(), any(), any(), any(), any(), any(), any(), any(), eq(true)))
+				.thenReturn(new PageableResponse<>(0, 10, 1, 1L, List.of(overview())));
+
+		JsonNode row = json(mvc.perform(get("/api/orders/fetchPageable?page=0&perPage=10&deadlineOnly=true"))
+				.andExpect(status().isOk())).get("data").get(0);
+
+		assertThat(keys(row)).isEqualTo(OVERVIEW_KEYS);
+		assertThat(row.get("deadlineStatus").asText()).isEqualTo("LATE");
+	}
+
+	@Test
+	void aNonBooleanDeadlineOnlyIsA400() throws Exception {
+		mvc.perform(get("/api/orders/fetchPageable?page=0&perPage=10&deadlineOnly=maybe"))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void deadlineCountsAreLateAndAtRisk() throws Exception {
+		when(orderService.deadlineCounts()).thenReturn(new DeadlineCountsDto(2, 3));
+
+		JsonNode body = json(mvc.perform(get("/api/orders/deadlineCounts")).andExpect(status().isOk()));
+
+		assertThat(body).isEqualTo(mapper.readTree("{\"late\":2,\"atRisk\":3}"));
+	}
+
+	@Test
+	void aDeadlineNotificationHasADueDateAndNoActorNameOrHistory() throws Exception {
+		NotificationDto late = notification();
+		late.setType(NotificationType.ORDER_LATE);
+		late.setActorType(NotificationActorType.SYSTEM);
+		late.setActorName(null);
+		late.setHistoryId(null);
+		late.setDueDate(LocalDate.parse("2026-12-23"));
+		when(notificationService.list(0, 20, false)).thenReturn(new PageableResponse<>(0, 20, 1, 1L, List.of(late)));
+
+		JsonNode n = json(mvc.perform(get("/api/notifications")).andExpect(status().isOk())).get("data").get(0);
+
+		assertThat(keys(n)).isEqualTo(NOTIFICATION_KEYS);
+		assertThat(n.get("dueDate").asText()).isEqualTo("2026-12-23");
+		assertThat(n.get("actorType").asText()).isEqualTo("SYSTEM");
+		assertThat(n.get("actorName").isNull()).isTrue();
+		assertThat(n.get("historyId").isNull()).isTrue();
 	}
 
 	@Test
@@ -519,8 +557,6 @@ class ApiContractTest {
 		assertThat(captor.getValue().getPaymentMethod()).isNull();
 	}
 
-	// ---------------------------------------------------------------- banners
-
 	private static BannerResDto banner(Long id, String titleEn, String textEn) {
 		Banner b = new Banner();
 		b.setId(id);
@@ -533,7 +569,6 @@ class ApiContractTest {
 		return dto;
 	}
 
-	/** A valid banner request body; individual fields can be overridden or removed. */
 	private final class BannerBody {
 		private final com.fasterxml.jackson.databind.node.ObjectNode node = mapper.createObjectNode()
 				.put("title", "T").put("text", "X").put("titleEn", "Notice").put("textEn", "Text");
@@ -735,8 +770,6 @@ class ApiContractTest {
 		assertBannerShape(body, "Notice", "Text");
 	}
 
-	// ---------------------------------------------------------------- public endpoints
-
 	@Test
 	void trackOrder() throws Exception {
 		OrderTrackingDTO tracking = new OrderTrackingDTO();
@@ -803,11 +836,9 @@ class ApiContractTest {
 				.andExpect(header().string("Cache-Control", "public, max-age=60"));
 	}
 
-	// ---------------------------------------------------------------- notifications
-
 	private static final Set<String> NOTIFICATION_KEYS = Set.of("id", "type", "orderId", "orderName", "historyId",
 			"actorType", "actorName", "fromStatus", "toStatus", "fromExecutionStatus", "executionStatus", "read",
-			"createdAt", "customerName", "customerPhone");
+			"createdAt", "customerName", "customerPhone", "dueDate");
 	private static final Set<String> PAGE_KEYS = Set.of("page", "perPage", "total", "totalElements", "data");
 
 	private static NotificationDto notification() {
@@ -944,7 +975,6 @@ class ApiContractTest {
 	}
 
 	@Test
-	@SuppressWarnings("unchecked")
 	void updatingPreferencesBindsTheListAndReturnsTheNewList() throws Exception {
 		when(notificationService.updatePreferences(any())).thenReturn(List.of(
 				new NotificationPreferenceDto(NotificationType.STATUS_CHANGED, false)));
@@ -952,7 +982,7 @@ class ApiContractTest {
 		JsonNode body = json(mvc.perform(put("/api/notifications/preferences").contentType(MediaType.APPLICATION_JSON)
 				.content("[{\"type\":\"STATUS_CHANGED\",\"enabled\":false}]")).andExpect(status().isOk()));
 
-		ArgumentCaptor<List<NotificationPreferenceReqDto>> captor = ArgumentCaptor.forClass(List.class);
+		ArgumentCaptor<List<NotificationPreferenceReqDto>> captor = ArgumentCaptor.captor();
 		verify(notificationService).updatePreferences(captor.capture());
 		assertThat(captor.getValue()).containsExactly(new NotificationPreferenceReqDto(NotificationType.STATUS_CHANGED, false));
 		assertThat(keys(body.get(0))).isEqualTo(Set.of("type", "enabled"));
@@ -978,8 +1008,6 @@ class ApiContractTest {
 		mvc.perform(put("/api/notifications/preferences").contentType(MediaType.APPLICATION_JSON)
 				.content("[{\"type\":\"EXTENSION_REQUESTED\",\"enabled\":false}]")).andExpect(status().isBadRequest());
 	}
-
-	// ---------------------------------------------------------------- reports
 
 	private static final Set<String> PAYMENTS_REPORT_KEYS = Set.of("page", "perPage", "total", "totalElements", "data",
 			"currency", "totals");

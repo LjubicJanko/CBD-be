@@ -33,11 +33,17 @@ public class OrderRecord {
 	private String note;
 
 	@Column(name = "internal_note", nullable = false, columnDefinition = "boolean default false")
-	// null on an inbound request body means "not provided"; never persisted as null (see @PrePersist)
 	private Boolean internalNote;
 
 	@Column(name = "planned_ending_date", columnDefinition = "DATE")
 	private LocalDate plannedEndingDate;
+
+	@Column(name = "late_alerted_for", columnDefinition = "DATE", insertable = false, updatable = false)
+	private LocalDate lateAlertedFor;
+
+	@Column(name = "at_risk_alerted_for", columnDefinition = "DATE", insertable = false, updatable = false)
+	private LocalDate atRiskAlertedFor;
+
 	private String trackingId;
 	private String pausingComment;
 	private LocalDateTime creationTime;
@@ -123,7 +129,6 @@ public class OrderRecord {
 		this.trackingId = UUID.randomUUID().toString().substring(0, 8);
 		this.creationTime = LocalDateTime.now();
 
-//		default values
 		this.executionStatus = OrderExecutionStatus.ACTIVE;
 		this.status = OrderStatus.PENDING;
 		this.acquisitionCost = BigDecimal.ZERO;

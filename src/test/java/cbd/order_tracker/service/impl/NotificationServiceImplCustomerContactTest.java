@@ -43,10 +43,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Customer contact on extension-request notifications: company admins see the customer's name and
- * phone, read live from the order in one tenant-scoped query per page; everyone else sees nulls.
- */
 class NotificationServiceImplCustomerContactTest {
 
 	private static final Long ACME_ID = 1L;
@@ -132,17 +128,16 @@ class NotificationServiceImplCustomerContactTest {
 	}
 
 	private void contacts(Contact... contacts) {
-		when(orderRepository.findCustomerContacts(eq(ACME_ID), anyCollection())).thenReturn(List.of(contacts));
+		when(orderRepository.findCustomerContactsIncludingDeleted(eq(ACME_ID), anyCollection())).thenReturn(List.of(contacts));
 	}
 
 	private List<NotificationDto> list() {
 		return service.list(0, 20, false).data;
 	}
 
-	@SuppressWarnings("unchecked")
 	private Collection<Long> queriedOrderIds() {
-		ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.forClass(Collection.class);
-		verify(orderRepository).findCustomerContacts(eq(ACME_ID), ids.capture());
+		ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.captor();
+		verify(orderRepository).findCustomerContactsIncludingDeleted(eq(ACME_ID), ids.capture());
 		return ids.getValue();
 	}
 
@@ -267,7 +262,7 @@ class NotificationServiceImplCustomerContactTest {
 
 		List<NotificationDto> dtos = list();
 
-		verify(orderRepository, times(1)).findCustomerContacts(eq(ACME_ID), anyCollection());
+		verify(orderRepository, times(1)).findCustomerContactsIncludingDeleted(eq(ACME_ID), anyCollection());
 		assertThat(queriedOrderIds()).hasSize(20);
 		for (int i = 0; i < 20; i++) {
 			assertThat(dtos.get(i).getCustomerName()).isEqualTo("Customer " + i);
@@ -278,15 +273,14 @@ class NotificationServiceImplCustomerContactTest {
 	void theLookupIsScopedToTheViewersTenant() {
 		actingAs(admin1);
 		page(notification(1, NotificationType.EXTENSION_REQUESTED, 50L));
-		// the order belongs to another tenant, so the tenant-scoped query returns nothing for it
-		when(orderRepository.findCustomerContacts(eq(ACME_ID), anyCollection())).thenReturn(List.of());
-		when(orderRepository.findCustomerContacts(eq(2L), anyCollection()))
+		when(orderRepository.findCustomerContactsIncludingDeleted(eq(ACME_ID), anyCollection())).thenReturn(List.of());
+		when(orderRepository.findCustomerContactsIncludingDeleted(eq(2L), anyCollection()))
 				.thenReturn(List.of(new Contact(50L, "Other Tenant", "+381 99")));
 
 		NotificationDto dto = list().get(0);
 
 		assertThat(dto.getCustomerName()).isNull();
 		assertThat(dto.getCustomerPhone()).isNull();
-		verify(orderRepository).findCustomerContacts(eq(ACME_ID), anyCollection());
+		verify(orderRepository).findCustomerContactsIncludingDeleted(eq(ACME_ID), anyCollection());
 	}
 }

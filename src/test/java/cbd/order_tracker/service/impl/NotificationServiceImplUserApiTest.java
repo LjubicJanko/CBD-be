@@ -54,10 +54,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Order change notifications: the current user's list, unread count, read flags, deletes,
- * preferences and retention. The user and tenant always come from the security context.
- */
 class NotificationServiceImplUserApiTest {
 
 	private static final Long ACME_ID = 1L;
@@ -141,8 +137,6 @@ class NotificationServiceImplUserApiTest {
 		return n;
 	}
 
-	// ---------------------------------------------------------------- preferences
-
 	@Test
 	void preferencesListOnlyReceivableTypes() {
 		actingAs(admin1);
@@ -151,11 +145,14 @@ class NotificationServiceImplUserApiTest {
 						tuple(NotificationType.EXTENSION_REQUESTED, true),
 						tuple(NotificationType.STATUS_CHANGED, true),
 						tuple(NotificationType.EXECUTION_STATUS_CHANGED, true),
-						tuple(NotificationType.EXTENSIONS_COMBINED, true));
+						tuple(NotificationType.EXTENSIONS_COMBINED, true),
+						tuple(NotificationType.ORDER_AT_RISK, true),
+						tuple(NotificationType.ORDER_LATE, true));
 
 		actingAs(maker);
 		assertThat(service.getPreferences()).extracting(NotificationPreferenceDto::getType)
-				.containsExactly(NotificationType.STATUS_CHANGED, NotificationType.EXECUTION_STATUS_CHANGED);
+				.containsExactly(NotificationType.STATUS_CHANGED, NotificationType.EXECUTION_STATUS_CHANGED,
+						NotificationType.ORDER_AT_RISK, NotificationType.ORDER_LATE);
 
 		actingAs(mgr);
 		assertThat(service.getPreferences()).isEmpty();
@@ -180,7 +177,6 @@ class NotificationServiceImplUserApiTest {
 	}
 
 	@Test
-	@SuppressWarnings("unchecked")
 	void updatingPreferencesStoresThemForTheCurrentUserAndReturnsTheList() {
 		actingAs(admin2);
 		when(preferenceRepository.findByUserId(2)).thenReturn(List.of(
@@ -189,11 +185,11 @@ class NotificationServiceImplUserApiTest {
 		List<NotificationPreferenceDto> result = service.updatePreferences(
 				List.of(new NotificationPreferenceReqDto(NotificationType.STATUS_CHANGED, false)));
 
-		ArgumentCaptor<List<NotificationPreference>> captor = ArgumentCaptor.forClass(List.class);
+		ArgumentCaptor<List<NotificationPreference>> captor = ArgumentCaptor.captor();
 		verify(preferenceRepository).saveAll(captor.capture());
 		assertThat(captor.getValue()).extracting(NotificationPreference::getUserId, NotificationPreference::getType,
 				NotificationPreference::isEnabled).containsExactly(tuple(2, NotificationType.STATUS_CHANGED, false));
-		assertThat(result).hasSize(4).contains(new NotificationPreferenceDto(NotificationType.STATUS_CHANGED, false));
+		assertThat(result).hasSize(6).contains(new NotificationPreferenceDto(NotificationType.STATUS_CHANGED, false));
 	}
 
 	@Test
@@ -218,8 +214,6 @@ class NotificationServiceImplUserApiTest {
 				.isInstanceOf(IllegalArgumentException.class);
 		verify(preferenceRepository, never()).saveAll(any());
 	}
-
-	// ---------------------------------------------------------------- listing
 
 	@Test
 	void listingIsNewestFirstPagedAndFilterableByUnread() {
@@ -298,8 +292,6 @@ class NotificationServiceImplUserApiTest {
 		assertThat(service.unreadCount().getCount()).isEqualTo(2L);
 	}
 
-	// ---------------------------------------------------------------- read flags + deletes
-
 	@Test
 	void markReadAndUnread() {
 		actingAs(admin2);
@@ -360,8 +352,6 @@ class NotificationServiceImplUserApiTest {
 		verify(notificationRepository, never()).delete(any());
 	}
 
-	// ---------------------------------------------------------------- superadmin
-
 	@Test
 	void superadminWithoutTenantGetsNothing() {
 		actingAsSuperadminWithoutTenant();
@@ -392,8 +382,6 @@ class NotificationServiceImplUserApiTest {
 		assertThat(service.getPreferences()).isEmpty();
 		verifyNoInteractions(notificationRepository, preferenceRepository);
 	}
-
-	// ---------------------------------------------------------------- retention
 
 	@Test
 	void purgeRemovesNotificationsOlderThan30Days() {

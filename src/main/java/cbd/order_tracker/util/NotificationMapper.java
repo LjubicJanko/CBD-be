@@ -21,6 +21,7 @@ public class NotificationMapper {
 		dto.setToStatus(notification.getToStatus());
 		dto.setFromExecutionStatus(notification.getFromExecutionStatus());
 		dto.setExecutionStatus(notification.getExecutionStatus());
+		dto.setDueDate(notification.getDueDate());
 		dto.setRead(notification.getReadAt() != null);
 		dto.setCreatedAt(notification.getCreatedAt());
 		return dto;
