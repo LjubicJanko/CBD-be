@@ -2,10 +2,12 @@ package cbd.order_tracker.model.dto.request;
 
 
 import cbd.order_tracker.model.OrderExecutionStatus;
+import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDate;
 
 public class ChangeExecutionStatusRequestDto {
+    @NotNull
     private OrderExecutionStatus executionStatus;
     private String note;
     private LocalDate plannedEndingDate;

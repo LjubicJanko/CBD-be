@@ -82,8 +82,12 @@ final class NotificationRecipientRules {
 		return types;
 	}
 
+	static String moveOutPrivilege(OrderStatus stage) {
+		return stage == null ? null : MOVE_OUT_PRIVILEGE.get(stage);
+	}
+
 	private static boolean canActOn(Set<String> privileges, OrderStatus stage) {
-		String privilege = stage == null ? null : MOVE_OUT_PRIVILEGE.get(stage);
+		String privilege = moveOutPrivilege(stage);
 		return privilege != null && privileges.contains(privilege);
 	}
 

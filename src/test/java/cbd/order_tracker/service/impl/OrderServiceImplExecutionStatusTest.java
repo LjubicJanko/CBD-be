@@ -112,7 +112,7 @@ class OrderServiceImplExecutionStatusTest {
 	}
 
 	private void role(String roleName) {
-		when(userUtil.getCurrentUserRoles()).thenReturn(Set.of(new Role(roleName)));
+		roleWithPrivilege(roleName, "order-pause");
 	}
 
 	private void roleWithPrivilege(String roleName, String privilege) {
