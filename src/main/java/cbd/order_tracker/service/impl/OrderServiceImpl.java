@@ -19,6 +19,7 @@ import cbd.order_tracker.model.dto.response.OrderExtensionDto;
 import cbd.order_tracker.repository.*;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.service.OrderService;
+import cbd.order_tracker.util.ContactInfoValidator;
 import cbd.order_tracker.util.OrderExtensionMapper;
 import cbd.order_tracker.util.OrderMapper;
 import cbd.order_tracker.util.PaymentMapper;
@@ -541,25 +542,7 @@ public class OrderServiceImpl implements OrderService {
 		if (dto.getDescription() == null || dto.getDescription().isBlank()) {
 			throw new IllegalArgumentException("Description is required");
 		}
-		ContactInfo ci = dto.getContactInfo();
-		if (ci == null) {
-			throw new IllegalArgumentException("Contact info is required");
-		}
-		if (ci.getFullName() == null || ci.getFullName().isBlank()) {
-			throw new IllegalArgumentException("Full name is required");
-		}
-		if (ci.getPhoneNumber() == null || !ci.getPhoneNumber().matches("^[0-9+\\s-]{6,20}$")) {
-			throw new IllegalArgumentException("Phone number is required and must match format: digits, +, spaces, or dashes (6-20 chars)");
-		}
-		if (ci.getZipCode() == null || !ci.getZipCode().matches("^\\d{4,6}$")) {
-			throw new IllegalArgumentException("Zip code is required and must be 4-6 digits");
-		}
-		if (ci.getCity() == null || ci.getCity().isBlank()) {
-			throw new IllegalArgumentException("City is required");
-		}
-		if (ci.getAddress() == null || ci.getAddress().isBlank()) {
-			throw new IllegalArgumentException("Address is required");
-		}
+		ContactInfoValidator.validate(dto.getContactInfo());
 	}
 
 	@Transactional
@@ -576,6 +559,27 @@ public class OrderServiceImpl implements OrderService {
 		orderRecord.setContactInfo(contactInfo);
 		orderRecord = orderRepository.save(orderRecord);
 		return OrderExtensionMapper.toDto(orderRecord);
+	}
+
+	@Transactional
+	@Override
+	public OrderDTO editOrderContactInfo(Long id, EditContactInfoReqDto dto) {
+		Set<Role> roles = userUtil.getCurrentUserRoles();
+		if (!OrderMapper.isAdmin(roles)) {
+			throw new AccessDeniedException("Only a company admin can edit contact details");
+		}
+		Long tid = tenantId();
+		OrderRecord orderRecord = orderRepository.findByIdForUpdate(id)
+				.orElseThrow(() -> new OrderNotFoundException("Order not found with id: " + id));
+		if (!tid.equals(orderRecord.getTenant().getId())) {
+			throw new AccessDeniedException("Cross-tenant access denied");
+		}
+		ContactInfo contactInfo = dto.toContactInfo();
+		ContactInfoValidator.validate(contactInfo);
+		orderRecord.setContactInfo(contactInfo);
+		orderRepository.save(orderRecord);
+
+		return OrderMapper.toDto(orderRecord, getOrderStatusHistory(id), roles);
 	}
 
 	@Transactional

@@ -25,6 +25,7 @@ import cbd.order_tracker.model.Privilege;
 import cbd.order_tracker.model.Role;
 import cbd.order_tracker.model.dto.request.BannerReqDto;
 import cbd.order_tracker.model.dto.request.ChangePasswordDto;
+import cbd.order_tracker.model.dto.request.EditContactInfoReqDto;
 import cbd.order_tracker.model.dto.request.EditPaymentRequestDto;
 import cbd.order_tracker.model.dto.request.LoginUserDto;
 import cbd.order_tracker.model.dto.request.NotificationPreferenceReqDto;
@@ -384,6 +385,20 @@ class ApiContractTest {
 		when(orderService.getOrderById(7L)).thenReturn(order());
 
 		assertThat(keys(json(mvc.perform(get("/api/orders/get/7")).andExpect(status().isOk())))).isEqualTo(ORDER_KEYS);
+	}
+
+	@Test
+	void editContactInfoBindsTheFlatContactBodyAndReturnsAnOrder() throws Exception {
+		when(orderService.editOrderContactInfo(eq(7L), any())).thenReturn(order());
+
+		JsonNode body = json(mvc.perform(put("/api/orders/editContactInfo/7").contentType(MediaType.APPLICATION_JSON)
+				.content(mapper.writeValueAsString(contactInfo()))).andExpect(status().isOk()));
+
+		ArgumentCaptor<EditContactInfoReqDto> captor = ArgumentCaptor.forClass(EditContactInfoReqDto.class);
+		verify(orderService).editOrderContactInfo(eq(7L), captor.capture());
+		assertThat(captor.getValue().toContactInfo()).isEqualTo(contactInfo());
+		assertThat(keys(body)).isEqualTo(ORDER_KEYS);
+		assertThat(keys(body.get("contactInfo"))).isEqualTo(CONTACT_KEYS);
 	}
 
 	@Test
