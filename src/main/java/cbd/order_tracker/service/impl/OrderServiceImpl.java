@@ -3,6 +3,7 @@ package cbd.order_tracker.service.impl;
 import cbd.order_tracker.config.FeatureGuard;
 import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.config.TenantGuard;
+import cbd.order_tracker.exceptions.OrderAlreadyMovedException;
 import cbd.order_tracker.exceptions.OrderNotFoundException;
 import cbd.order_tracker.exceptions.PaymentNotFoundException;
 import cbd.order_tracker.exceptions.TenantNotFoundException;
@@ -66,6 +67,13 @@ public class OrderServiceImpl implements OrderService {
 
 	private OrderRecord findOrderForCurrentTenant(Long id) {
 		OrderRecord order = orderRepository.findById(id)
+				.orElseThrow(() -> new OrderNotFoundException("Order not found with id: " + id));
+		TenantGuard.assertTenantMatch(order.getTenant());
+		return order;
+	}
+
+	private OrderRecord lockOrderForCurrentTenant(Long id) {
+		OrderRecord order = orderRepository.findByIdForUpdate(id)
 				.orElseThrow(() -> new OrderNotFoundException("Order not found with id: " + id));
 		TenantGuard.assertTenantMatch(order.getTenant());
 		return order;
@@ -260,8 +268,12 @@ public class OrderServiceImpl implements OrderService {
 
 	@Transactional
 	@Override
-	public OrderDTO changeStatus(Long id, String closingComment, String postalCode, String postalService, String printFilesUrl) {
-		OrderRecord orderRecord = findOrderForCurrentTenant(id);
+	public OrderDTO changeStatus(Long id, String closingComment, String postalCode, String postalService, String printFilesUrl,
+			OrderStatus expectedStatus) {
+		OrderRecord orderRecord = lockOrderForCurrentTenant(id);
+		if (expectedStatus != null && expectedStatus != orderRecord.getStatus()) {
+			throw new OrderAlreadyMovedException(orderRecord.getStatus());
+		}
 		String movePrivilege = NotificationRecipientRules.moveOutPrivilege(orderRecord.getStatus());
 		if (movePrivilege != null) {
 			requirePrivilege(movePrivilege);

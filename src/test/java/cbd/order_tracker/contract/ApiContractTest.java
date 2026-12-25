@@ -388,13 +388,24 @@ class ApiContractTest {
 
 	@Test
 	void changeStatusBindsTheBodyTheFrontendSends() throws Exception {
-		when(orderService.changeStatus(anyLong(), any(), any(), any(), any())).thenReturn(order());
+		when(orderService.changeStatus(anyLong(), any(), any(), any(), any(), any())).thenReturn(order());
 
 		mvc.perform(post("/api/orders/changeStatus/7").contentType(MediaType.APPLICATION_JSON)
 						.content("{\"closingComment\":\"ok\",\"postalCode\":\"\",\"postalService\":\"\",\"printFilesUrl\":null}"))
 				.andExpect(status().isOk());
 
-		verify(orderService).changeStatus(7L, "ok", "", "", null);
+		verify(orderService).changeStatus(7L, "ok", "", "", null, null);
+	}
+
+	@Test
+	void changeStatusBindsTheExpectedStage() throws Exception {
+		when(orderService.changeStatus(anyLong(), any(), any(), any(), any(), any())).thenReturn(order());
+
+		mvc.perform(post("/api/orders/changeStatus/7").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"expectedStatus\":\"PRINTING\"}"))
+				.andExpect(status().isOk());
+
+		verify(orderService).changeStatus(7L, null, null, null, null, OrderStatus.PRINTING);
 	}
 
 	@Test

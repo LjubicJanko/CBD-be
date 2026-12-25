@@ -1,6 +1,7 @@
 package cbd.order_tracker.model.dto.request;
 
 import cbd.order_tracker.model.OrderPriority;
+import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.PaymentMethod;
 import cbd.order_tracker.model.dto.response.PaymentDto;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -66,7 +67,8 @@ class RequestBodyContractTest {
 	@Test
 	void changeStatusBodyKeepsTheMapKeys() throws Exception {
 		String json = """
-				{"closingComment": "ok", "postalCode": "RR1", "postalService": "post", "printFilesUrl": "https://example.com/f"}
+				{"closingComment": "ok", "postalCode": "RR1", "postalService": "post", "printFilesUrl": "https://example.com/f",
+				 "expectedStatus": "PRINTING"}
 				""";
 
 		ChangeStatusRequestDto dto = mapper.readValue(json, ChangeStatusRequestDto.class);
@@ -75,6 +77,7 @@ class RequestBodyContractTest {
 		assertThat(dto.getPostalCode()).isEqualTo("RR1");
 		assertThat(dto.getPostalService()).isEqualTo("post");
 		assertThat(dto.getPrintFilesUrl()).isEqualTo("https://example.com/f");
+		assertThat(dto.getExpectedStatus()).isEqualTo(OrderStatus.PRINTING);
 	}
 
 	@Test

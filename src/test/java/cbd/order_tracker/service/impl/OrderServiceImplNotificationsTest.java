@@ -118,6 +118,7 @@ class OrderServiceImplNotificationsTest {
 		history.add(first);
 		r.setStatusHistory(history);
 		when(orderRepository.findById(id)).thenReturn(Optional.of(r));
+		when(orderRepository.findByIdForUpdate(id)).thenReturn(Optional.of(r));
 		when(historyRepository.findByOrderId(id)).thenAnswer(i -> r.getStatusHistory());
 		return r;
 	}
@@ -126,7 +127,7 @@ class OrderServiceImplNotificationsTest {
 	void movingStatusForwardReportsFromToAndTheNewHistoryRow() {
 		OrderRecord order = stored(ORDER_ID, OrderStatus.DESIGN, OrderExecutionStatus.ACTIVE, false);
 
-		service.changeStatus(ORDER_ID, null, null, null, null);
+		service.changeStatus(ORDER_ID, null, null, null, null, null);
 
 		verify(notificationService).notifyStatusChanged(same(order), eq(OrderStatus.DESIGN), eq(OrderStatus.PRINT_READY),
 				eq(nextHistoryId.get()));
@@ -229,7 +230,7 @@ class OrderServiceImplNotificationsTest {
 		stored(101L, OrderStatus.DESIGN, OrderExecutionStatus.CANCELED, false);
 		when(userUtil.getCurrentUserRoles()).thenReturn(Set.of(new Role("manufacturer")));
 
-		assertThatThrownBy(() -> service.changeStatus(ORDER_ID, null, null, null, null))
+		assertThatThrownBy(() -> service.changeStatus(ORDER_ID, null, null, null, null, null))
 				.isInstanceOf(IllegalStateException.class);
 		assertThatThrownBy(() -> service.changeExecutionStatus(101L, OrderExecutionStatus.ACTIVE, null, LocalDate.now()))
 				.isInstanceOf(AccessDeniedException.class);

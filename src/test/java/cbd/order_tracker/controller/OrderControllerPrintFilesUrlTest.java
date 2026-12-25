@@ -51,7 +51,7 @@ class OrderControllerPrintFilesUrlTest {
 	@Test
 	void changeStatusPassesAllBodyValuesIncludingPrintFilesUrlToTheService() {
 		OrderDTO dto = new OrderDTO();
-		when(service.changeStatus(5L, "ready", "ABC123", "post", "https://example.com/f")).thenReturn(dto);
+		when(service.changeStatus(5L, "ready", "ABC123", "post", "https://example.com/f", null)).thenReturn(dto);
 		ChangeStatusRequestDto body = new ChangeStatusRequestDto();
 		body.setClosingComment("ready");
 		body.setPostalCode("ABC123");
@@ -61,14 +61,14 @@ class OrderControllerPrintFilesUrlTest {
 		OrderDTO result = controller.changeStatus(5L, body);
 
 		assertThat(result).isSameAs(dto);
-		verify(service).changeStatus(5L, "ready", "ABC123", "post", "https://example.com/f");
+		verify(service).changeStatus(5L, "ready", "ABC123", "post", "https://example.com/f", null);
 	}
 
 	@Test
 	void changeStatusPassesNullPrintFilesUrlWhenTheKeyIsAbsent() {
 		controller.changeStatus(5L, new ChangeStatusRequestDto());
 
-		verify(service).changeStatus(5L, null, null, null, null);
+		verify(service).changeStatus(5L, null, null, null, null, null);
 	}
 
 	@Test
@@ -77,7 +77,7 @@ class OrderControllerPrintFilesUrlTest {
 		body.setPrintFilesUrl("   ");
 		controller.changeStatus(5L, body);
 
-		verify(service).changeStatus(5L, null, null, null, "   ");
+		verify(service).changeStatus(5L, null, null, null, "   ", null);
 	}
 
 	@Test

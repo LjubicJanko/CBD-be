@@ -27,7 +27,8 @@ public interface OrderService {
 
     OrderDTO reactivateOrder(Long id, LocalDate plannedEndingDate);
 
-    OrderDTO changeStatus(Long id, String closingComment, String postalCode, String postalService, String printFilesUrl);
+    OrderDTO changeStatus(Long id, String closingComment, String postalCode, String postalService, String printFilesUrl,
+            OrderStatus expectedStatus);
 
     UpdatePaymentsResponse addPayment(Long id, PaymentRequestDto payment);
 

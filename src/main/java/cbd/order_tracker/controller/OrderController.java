@@ -104,7 +104,8 @@ public class OrderController {
 
 	@PostMapping("/changeStatus/{id}")
 	public OrderDTO changeStatus(@PathVariable Long id, @Valid @RequestBody ChangeStatusRequestDto body) {
-		return orderService.changeStatus(id, body.getClosingComment(), body.getPostalCode(), body.getPostalService(), body.getPrintFilesUrl());
+		return orderService.changeStatus(id, body.getClosingComment(), body.getPostalCode(), body.getPostalService(), body.getPrintFilesUrl(),
+				body.getExpectedStatus());
 	}
 
 	@PostMapping("/addPayment/{id}")
