@@ -1,6 +1,7 @@
 package cbd.order_tracker.util;
 
 import cbd.order_tracker.model.User;
+import cbd.order_tracker.model.dto.response.AttendanceEmployeeDto;
 import cbd.order_tracker.model.dto.response.PrivilegeDto;
 import cbd.order_tracker.model.dto.response.RoleDto;
 import cbd.order_tracker.model.dto.response.UserDto;
@@ -11,6 +12,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public class UserMapper {
+	public static AttendanceEmployeeDto toAttendanceEmployeeDto(User user) {
+		return new AttendanceEmployeeDto(user.getId(), user.getFullName(), user.getUsername());
+	}
+
 	public static UserDto toUserDto(User user) {
 		UserDto userDto = new UserDto();
 		userDto.setId(user.getId());

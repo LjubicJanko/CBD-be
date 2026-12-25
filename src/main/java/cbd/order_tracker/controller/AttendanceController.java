@@ -5,12 +5,14 @@ import cbd.order_tracker.model.dto.request.AttendanceAdminCreateRequest;
 import cbd.order_tracker.model.dto.request.AttendanceAdminPatchRequest;
 import cbd.order_tracker.model.dto.request.AttendanceCheckRequest;
 import cbd.order_tracker.model.dto.request.AttendanceScanRequest;
+import cbd.order_tracker.model.dto.response.AttendanceEmployeeDto;
 import cbd.order_tracker.model.dto.response.AttendanceSessionDto;
 import cbd.order_tracker.model.dto.response.CheckOutResponseDto;
 import cbd.order_tracker.model.dto.response.CurrentSessionDto;
 import cbd.order_tracker.model.dto.response.ScanLocationDto;
 import cbd.order_tracker.model.dto.response.ScanResultDto;
 import cbd.order_tracker.service.AttendanceService;
+import cbd.order_tracker.service.UserService;
 import cbd.order_tracker.util.RequestMetadataUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -21,6 +23,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/attendance")
@@ -28,12 +31,8 @@ import java.time.LocalDate;
 public class AttendanceController {
 
 	private final AttendanceService attendanceService;
+	private final UserService userService;
 
-	// Public: QR landing page, resolved before login. Path shape (two segments after
-	// /scan/) is what keeps this out of FeatureEnforcementInterceptor's authenticated gate
-	// and out of Spring Security's auth requirement — see both configs before changing this.
-	// Tenant resolution and the feature check both happen inside resolveScanLocation, so they
-	// aren't duplicated here.
 	@GetMapping("/scan/{tenantSlug}/{token}")
 	public ResponseEntity<ScanLocationDto> scanInfo(@PathVariable String tenantSlug, @PathVariable String token) {
 		return ResponseEntity.ok(attendanceService.resolveScanLocation(tenantSlug, token));
@@ -89,6 +88,12 @@ public class AttendanceController {
 		return attendanceService.currentForUser()
 				.map(ResponseEntity::ok)
 				.orElseGet(() -> ResponseEntity.noContent().build());
+	}
+
+	@PreAuthorize("hasAuthority('attendance-view-all')")
+	@GetMapping("/employees")
+	public ResponseEntity<List<AttendanceEmployeeDto>> employees() {
+		return ResponseEntity.ok(userService.attendanceEmployees());
 	}
 
 	@PreAuthorize("hasAuthority('attendance-view-all')")
