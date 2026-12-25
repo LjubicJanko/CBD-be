@@ -3,6 +3,7 @@ package cbd.order_tracker.service.impl;
 import cbd.order_tracker.config.FeatureGuard;
 import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.config.TenantGuard;
+import cbd.order_tracker.exceptions.OrderNotEditableException;
 import cbd.order_tracker.exceptions.OrderNotFoundException;
 import cbd.order_tracker.exceptions.PaymentNotFoundException;
 import cbd.order_tracker.exceptions.TenantNotFoundException;
@@ -41,6 +42,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -523,16 +525,30 @@ public class OrderServiceImpl implements OrderService {
 	private OrderExtensionDto applyExtensionEdit(String trackingId, OrderExtensionReqDto dto) {
 		validateExtensionRequest(dto);
 
-		Long tid = tenantId();
-		OrderRecord orderRecord = orderRepository.findByTrackingId(trackingId, tid)
-				.or(() -> orderRepository.findByAliasId(trackingId, tid))
+		OrderRecord orderRecord = lockByPublicId(trackingId)
 				.orElseThrow(() -> new OrderNotFoundException("Order with tracking ID '" + trackingId + "' not found"));
+		requirePendingRequest(orderRecord);
 		orderRecord.setName(dto.getName());
 		orderRecord.setDescription(dto.getDescription());
 		ContactInfo contactInfo = dto.getContactInfo();
 		orderRecord.setContactInfo(contactInfo);
 		orderRecord = orderRepository.save(orderRecord);
 		return OrderExtensionMapper.toDto(orderRecord);
+	}
+
+	private Optional<OrderRecord> lockByPublicId(String trackingId) {
+		Long tid = tenantId();
+		return orderRepository.findIdByTrackingId(trackingId, tid)
+				.or(() -> orderRepository.findIdByAliasId(trackingId, tid))
+				.flatMap(orderRepository::findByIdForUpdate);
+	}
+
+	private static void requirePendingRequest(OrderRecord orderRecord) {
+		if (!Boolean.TRUE.equals(orderRecord.getExtension())
+				|| orderRecord.getStatus() != OrderStatus.PENDING
+				|| orderRecord.getExecutionStatus() != OrderExecutionStatus.ACTIVE) {
+			throw new OrderNotEditableException("Only a pending request can be edited");
+		}
 	}
 
 	private void validateExtensionRequest(OrderExtensionReqDto dto) {
@@ -552,10 +568,11 @@ public class OrderServiceImpl implements OrderService {
 	}
 
 	private OrderExtensionDto applyContactInfoEdit(String trackingId, ContactInfo contactInfo) {
-		Long tid = tenantId();
-		OrderRecord orderRecord = orderRepository.findByTrackingId(trackingId, tid)
-				.or(() -> orderRepository.findByAliasId(trackingId, tid))
+		ContactInfoValidator.validate(contactInfo);
+
+		OrderRecord orderRecord = lockByPublicId(trackingId)
 				.orElseThrow(() -> new OrderNotFoundException("Order not found"));
+		requirePendingRequest(orderRecord);
 		orderRecord.setContactInfo(contactInfo);
 		orderRecord = orderRepository.save(orderRecord);
 		return OrderExtensionMapper.toDto(orderRecord);
