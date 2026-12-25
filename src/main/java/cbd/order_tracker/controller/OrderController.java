@@ -122,6 +122,11 @@ public class OrderController {
 		return new ResponseEntity<>(orderService.deletePayment(id, paymentId), HttpStatus.OK);
 	}
 
+	@PutMapping("/editContactInfo/{id}")
+	public OrderDTO editContactInfo(@PathVariable Long id, @Valid @RequestBody EditContactInfoReqDto dto) {
+		return orderService.editOrderContactInfo(id, dto);
+	}
+
 	@PutMapping("/editShipmentInfo/{id}")
 	public ResponseEntity<OrderDTO> editShipmentInfo(@PathVariable Long id, @Valid @RequestBody EditShipmentInfoDto dto) {
 		return new ResponseEntity<>(orderService.editShipmentInfo(id, dto), HttpStatus.OK);

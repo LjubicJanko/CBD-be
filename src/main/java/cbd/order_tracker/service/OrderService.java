@@ -67,6 +67,8 @@ public interface OrderService {
 
     OrderExtensionDto editExtension(String tenantSlug, String trackingId, OrderExtensionReqDto dto);
 
+    OrderDTO editOrderContactInfo(Long id, EditContactInfoReqDto dto);
+
     OrderDTO editShipmentInfo(Long id, EditShipmentInfoDto dto);
 
     OrderDTO editPrintFilesUrl(Long id, EditPrintFilesUrlDto dto);
