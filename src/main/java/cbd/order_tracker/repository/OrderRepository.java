@@ -7,9 +7,11 @@ import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.dto.response.DeadlineCountsDto;
 import cbd.order_tracker.model.dto.response.OrderOverviewDto;
 import cbd.order_tracker.model.dto.response.UnpaidOrderRowDto;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -24,6 +26,10 @@ import java.util.Optional;
 
 @Repository
 public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT o FROM OrderRecord o WHERE o.id = :id AND o.deleted = false")
+	Optional<OrderRecord> findByIdForUpdate(@Param("id") Long id);
+
 	@Query("SELECT o FROM OrderRecord o WHERE o.trackingId = :trackingId AND o.deleted = false AND o.tenant.id = :tenantId")
 	Optional<OrderRecord> findByTrackingId(@Param("trackingId") String trackingId, @Param("tenantId") Long tenantId);
 

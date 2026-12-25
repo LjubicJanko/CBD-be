@@ -18,6 +18,7 @@ Employee check-in / check-out with strict server-side geofence enforcement.
 | POST   | `/api/attendance/check-out`| `attendance-check-in`                                      |
 | GET    | `/api/attendance/me/current` | `attendance-check-in`                                    |
 | GET    | `/api/attendance`          | `attendance-view-all`                                      |
+| GET    | `/api/attendance/employees` | `attendance-view-all` (id, full name and username)        |
 | POST   | `/api/attendance`          | `attendance-edit` (manual admin entry, bypasses geofence)  |
 | PATCH  | `/api/attendance/{id}`     | `attendance-edit`                                          |
 | GET    | `/api/locations`           | `location-manage` OR `attendance-check-in` OR `attendance-view-all` |
