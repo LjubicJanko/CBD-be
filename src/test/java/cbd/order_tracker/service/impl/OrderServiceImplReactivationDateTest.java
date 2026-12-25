@@ -6,6 +6,8 @@ import cbd.order_tracker.model.DeadlineStatus;
 import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.OrderStatus;
+import cbd.order_tracker.model.Privilege;
+import cbd.order_tracker.model.Role;
 import cbd.order_tracker.model.Tenant;
 import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.repository.OrderRepository;
@@ -25,6 +27,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.stream.Stream;
 
@@ -36,7 +39,8 @@ import static org.mockito.Mockito.when;
 class OrderServiceImplReactivationDateTest {
 
 	private final OrderRepository orderRepository = mock(OrderRepository.class);
-	private final OrderServiceImpl service = new OrderServiceImpl(mock(UserUtil.class), orderRepository,
+	private final UserUtil userUtil = mock(UserUtil.class);
+	private final OrderServiceImpl service = new OrderServiceImpl(userUtil, orderRepository,
 			mock(PaymentRepository.class), mock(OrderStatusHistoryRepository.class), mock(TenantRepository.class),
 			mock(FeatureGuard.class), mock(NotificationService.class));
 	private TimeZone original;
@@ -60,6 +64,9 @@ class OrderServiceImplReactivationDateTest {
 		order.setStatus(OrderStatus.SEWING);
 		order.setExecutionStatus(OrderExecutionStatus.PAUSED);
 		when(orderRepository.findById(5L)).thenReturn(Optional.of(order));
+		Role role = new Role("manufacturer");
+		role.setPrivileges(Set.of(new Privilege("order-pause")));
+		when(userUtil.getCurrentUserRoles()).thenReturn(Set.of(role));
 	}
 
 	@AfterEach

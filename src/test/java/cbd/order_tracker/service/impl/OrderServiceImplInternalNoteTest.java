@@ -4,6 +4,7 @@ import cbd.order_tracker.config.FeatureGuard;
 import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.OrderRecord;
+import cbd.order_tracker.model.Privilege;
 import cbd.order_tracker.model.Role;
 import cbd.order_tracker.model.Tenant;
 import cbd.order_tracker.model.dto.response.OrderDTO;
@@ -64,7 +65,9 @@ class OrderServiceImplInternalNoteTest {
 	}
 
 	private void currentRole(String roleName) {
-		when(userUtil.getCurrentUserRoles()).thenReturn(Set.of(new Role(roleName)));
+		Role role = new Role(roleName);
+		role.setPrivileges(Set.of(new Privilege("order-create"), new Privilege("order-info-edit")));
+		when(userUtil.getCurrentUserRoles()).thenReturn(Set.of(role));
 	}
 
 	private static OrderRequestDto incoming(String name, String note, Boolean internalNote) {

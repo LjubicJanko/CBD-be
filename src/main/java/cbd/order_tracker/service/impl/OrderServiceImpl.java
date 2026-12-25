@@ -84,6 +84,20 @@ public class OrderServiceImpl implements OrderService {
 				.anyMatch(p -> privilege.equals(p.getName()));
 	}
 
+	private static boolean isAllowed(Collection<Role> roles, String privilege) {
+		return OrderMapper.isAdmin(roles) || hasPrivilege(roles, privilege);
+	}
+
+	private static void requirePrivilege(Collection<Role> roles, String privilege) {
+		if (!isAllowed(roles, privilege)) {
+			throw new AccessDeniedException("The " + privilege + " privilege is required");
+		}
+	}
+
+	private void requirePrivilege(String privilege) {
+		requirePrivilege(userUtil.getCurrentUserRoles(), privilege);
+	}
+
 	private static Long latestHistoryId(List<OrderStatusHistory> history, Predicate<OrderStatusHistory> filter) {
 		return history.stream()
 				.filter(filter)
@@ -126,11 +140,12 @@ public class OrderServiceImpl implements OrderService {
 	@Transactional
 	@Override
 	public OrderDTO createOrder(OrderRequestDto order) {
+		Set<Role> roles = userUtil.getCurrentUserRoles();
+		requirePrivilege(roles, "order-create");
 		OrderRecord newOrder = new OrderRecord(order);
 		Tenant tenant = tenantRepository.findById(tenantId())
 				.orElseThrow(() -> new TenantNotFoundException("Tenant not found"));
 		newOrder.setTenant(tenant);
-		Set<Role> roles = userUtil.getCurrentUserRoles();
 		if (!OrderMapper.isAdmin(roles)) {
 			newOrder.setInternalNote(false);
 		}
@@ -156,9 +171,10 @@ public class OrderServiceImpl implements OrderService {
 	@Override
 	public OrderDTO updateOrder(Long id, OrderRequestDto order) {
 		OrderRecord orderRecord = findOrderForCurrentTenant(id);
+		Set<Role> roles = userUtil.getCurrentUserRoles();
+		requirePrivilege(roles, "order-info-edit");
 		orderRecord.setName(order.getName());
 		orderRecord.setDescription(order.getDescription());
-		Set<Role> roles = userUtil.getCurrentUserRoles();
 		if (OrderMapper.isAdmin(roles)) {
 			orderRecord.setNote(order.getNote());
 			if (order.getInternalNote() != null) {
@@ -196,6 +212,9 @@ public class OrderServiceImpl implements OrderService {
 		if (executionStatus == OrderExecutionStatus.CANCELED && !OrderMapper.isAdmin(roles)
 				&& !hasPrivilege(roles, "order-cancel")) {
 			throw new AccessDeniedException("The order-cancel privilege is required to cancel an order");
+		}
+		if (executionStatus == OrderExecutionStatus.ACTIVE || executionStatus == OrderExecutionStatus.PAUSED) {
+			requirePrivilege(roles, "order-pause");
 		}
 		boolean reactivating = executionStatus == OrderExecutionStatus.ACTIVE
 				&& orderRecord.getExecutionStatus() != OrderExecutionStatus.ACTIVE
@@ -243,6 +262,10 @@ public class OrderServiceImpl implements OrderService {
 	@Override
 	public OrderDTO changeStatus(Long id, String closingComment, String postalCode, String postalService, String printFilesUrl) {
 		OrderRecord orderRecord = findOrderForCurrentTenant(id);
+		String movePrivilege = NotificationRecipientRules.moveOutPrivilege(orderRecord.getStatus());
+		if (movePrivilege != null) {
+			requirePrivilege(movePrivilege);
+		}
 		String link = PrintFilesUrlValidator.normalize(printFilesUrl);
 		if (link != null) {
 			PrintFilesUrlValidator.validate(link);
@@ -272,8 +295,9 @@ public class OrderServiceImpl implements OrderService {
 	@Transactional
 	@Override
 	public UpdatePaymentsResponse addPayment(Long id, PaymentRequestDto payment) {
-		validatePayment(payment.getAmount(), payment.getPaymentDate());
 		OrderRecord orderRecord = findOrderForCurrentTenant(id);
+		requirePrivilege("payment-add");
+		validatePayment(payment.getAmount(), payment.getPaymentDate());
 		orderRecord.addPayment(payment);
 		orderRecord = orderRepository.save(orderRecord);
 
@@ -287,8 +311,9 @@ public class OrderServiceImpl implements OrderService {
 	@Transactional
 	@Override
 	public UpdatePaymentsResponse editPayment(Long orderId, EditPaymentRequestDto updatedPayment) {
-		validatePayment(updatedPayment.getAmount(), updatedPayment.getPaymentDate());
 		OrderRecord orderRecord = findOrderForCurrentTenant(orderId);
+		requirePrivilege("payment-add");
+		validatePayment(updatedPayment.getAmount(), updatedPayment.getPaymentDate());
 		Payment existingPayment = orderRecord.getPayments().stream()
 				.filter(payment -> payment.getId().equals(updatedPayment.getId()))
 				.findFirst()
@@ -318,6 +343,7 @@ public class OrderServiceImpl implements OrderService {
 	@Override
 	public UpdatePaymentsResponse deletePayment(Long orderId, Long paymentId) {
 		OrderRecord orderRecord = findOrderForCurrentTenant(orderId);
+		requirePrivilege("payment-add");
 		Payment paymentToDelete = orderRecord.getPayments().stream()
 				.filter(payment -> payment.getId().equals(paymentId))
 				.findFirst()
@@ -343,7 +369,7 @@ public class OrderServiceImpl implements OrderService {
 		OrderRecord orderRecord = findOrderForCurrentTenant(id);
 		Set<Role> roles = userUtil.getCurrentUserRoles();
 		List<OrderStatusHistory> history = statusHistoryRepository.findByOrderId(id);
-		List<Payment> payments = paymentRepository.findByOrderId(id);
+		List<Payment> payments = isAllowed(roles, "payment-add") ? paymentRepository.findByOrderId(id) : null;
 
 		return OrderMapper.toDto(orderRecord, history, roles, payments);
 	}
@@ -442,6 +468,7 @@ public class OrderServiceImpl implements OrderService {
 	@Override
 	public void deleteOrder(Long id) {
 		OrderRecord order = findOrderForCurrentTenant(id);
+		requirePrivilege("order-cancel");
 		order.setDeleted(true);
 		orderRepository.save(order);
 	}
@@ -473,6 +500,7 @@ public class OrderServiceImpl implements OrderService {
 	@Override
 	public List<PaymentDto> getPayments(Long orderId) {
 		findOrderForCurrentTenant(orderId);
+		requirePrivilege("payment-add");
 		return paymentRepository.findByOrderId(orderId).stream().map(PaymentMapper::toDto).toList();
 	}
 
@@ -554,6 +582,7 @@ public class OrderServiceImpl implements OrderService {
 	@Override
 	public OrderDTO editShipmentInfo(Long id, EditShipmentInfoDto dto) {
 		OrderRecord orderRecord = findOrderForCurrentTenant(id);
+		requirePrivilege("move-to-shipped");
 
 		if (orderRecord.getStatus() != OrderStatus.SHIPPED) {
 			throw new IllegalStateException("Order must be in SHIPPED status to edit shipment info");
@@ -617,6 +646,9 @@ public class OrderServiceImpl implements OrderService {
 	@Transactional
 	@Override
 	public OrderExtensionDto combineExtensions(CombineExtensionsReqDto dto) {
+		Set<Role> roles = userUtil.getCurrentUserRoles();
+		requirePrivilege(roles, "order-info-edit");
+		requirePrivilege(roles, "order-cancel");
 		List<Long> ids = dto.getExtensionIds();
 		if (ids == null || ids.size() < 2) {
 			throw new IllegalArgumentException("At least 2 extension IDs are required");
