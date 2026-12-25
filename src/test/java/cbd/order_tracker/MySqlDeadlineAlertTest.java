@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MySQLContainer;
@@ -75,6 +77,7 @@ class MySqlDeadlineAlertTest {
 	@AfterAll
 	static void restoreTheTimeZone() {
 		TimeZone.setDefault(original);
+		SecurityContextHolder.clearContext();
 		TenantContext.clear();
 	}
 
@@ -127,6 +130,8 @@ class MySqlDeadlineAlertTest {
 		OrderRecord atRisk = order(tenant, today.plusDays(3));
 		order(tenant, today.plusDays(4));
 		TenantContext.setTenantId(tenant.getId());
+		SecurityContextHolder.getContext()
+				.setAuthentication(new UsernamePasswordAuthenticationToken(admin, null, List.of()));
 
 		assertThat(stored("planned_ending_date", late)).isEqualTo(today.minusDays(1).toString());
 		List<OrderOverviewDto> rows = orderService

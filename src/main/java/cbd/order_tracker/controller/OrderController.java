@@ -78,7 +78,7 @@ public class OrderController {
 	}
 
 	@PostMapping("/create")
-	public OrderDTO createOrder(@Valid @RequestBody OrderRequestDto order) {
+	public OrderDTO createOrder(@Valid @RequestBody CreateOrderRequestDto order) {
 		return orderService.createOrder(order);
 	}
 

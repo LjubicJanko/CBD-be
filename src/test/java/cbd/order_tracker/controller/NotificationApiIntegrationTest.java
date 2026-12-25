@@ -73,6 +73,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class NotificationApiIntegrationTest {
 
+	private static final String CONTACT_INFO = """
+			"contactInfo":{"fullName":"Ana Anic","phoneNumber":"+381 64 5550000","address":"Knez Mihailova 1",
+			 "zipCode":"11000","city":"Beograd"}""";
+
 	@Autowired
 	private MockMvc mvc;
 	@Autowired
@@ -353,7 +357,7 @@ class NotificationApiIntegrationTest {
 		Long combinedAwayId = extensionIds.get(1);
 
 		call(admin2, post("/api/orders/combineExtensions").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"extensionIds\":[" + mainId + "," + combinedAwayId + "],\"name\":\"Combined\"}"))
+				.content("{\"extensionIds\":[" + mainId + "," + combinedAwayId + "],\"name\":\"Combined\"," + CONTACT_INFO + "}"))
 				.andExpect(status().isOk());
 		assertThat(orderRepository.findById(combinedAwayId)).isEmpty();
 
@@ -447,7 +451,7 @@ class NotificationApiIntegrationTest {
 		orderRepository.save(second);
 
 		call(admin1, post("/api/orders/combineExtensions").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"extensionIds\":[" + main.getId() + "," + second.getId() + "],\"name\":\"Combined\"}"))
+				.content("{\"extensionIds\":[" + main.getId() + "," + second.getId() + "],\"name\":\"Combined\"," + CONTACT_INFO + "}"))
 				.andExpect(status().isOk());
 
 		JsonNode n = list(admin2, "").get(0);

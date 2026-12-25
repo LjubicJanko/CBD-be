@@ -214,6 +214,13 @@ class OrderServiceImplNotificationsTest {
 		CombineExtensionsReqDto dto = new CombineExtensionsReqDto();
 		dto.setExtensionIds(List.of(ORDER_ID, 101L));
 		dto.setName("Combined");
+		ContactInfo contact = new ContactInfo();
+		contact.setFullName("Ana Anic");
+		contact.setPhoneNumber("+381 64 5550000");
+		contact.setAddress("Knez Mihailova 1");
+		contact.setZipCode("11000");
+		contact.setCity("Beograd");
+		dto.setContactInfo(contact);
 
 		service.combineExtensions(dto);
 

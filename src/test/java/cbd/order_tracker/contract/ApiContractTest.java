@@ -367,6 +367,7 @@ class ApiContractTest {
 		com.fasterxml.jackson.databind.node.ObjectNode order = mapper.valueToTree(order());
 		order.put("name", "Novi dres");
 		order.put("salePrice", 150);
+		order.put("acquisitionCost", 40);
 		String body = mapper.writeValueAsString(order);
 
 		mvc.perform(put("/api/orders/7").contentType(MediaType.APPLICATION_JSON).content(body))
@@ -377,6 +378,18 @@ class ApiContractTest {
 		assertThat(captor.getValue().getName()).isEqualTo("Novi dres");
 		assertThat(captor.getValue().getSalePrice()).isEqualByComparingTo("150");
 		assertThat(captor.getValue().getPriority()).isEqualTo(OrderPriority.HIGH);
+	}
+
+	@Test
+	void updateOrderWithoutASalePriceReachesTheService() throws Exception {
+		when(orderService.updateOrder(eq(7L), any())).thenReturn(order());
+
+		mvc.perform(put("/api/orders/7").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Dres\",\"acquisitionCost\":40}"))
+				.andExpect(status().isOk());
+
+		ArgumentCaptor<OrderRequestDto> captor = ArgumentCaptor.forClass(OrderRequestDto.class);
+		verify(orderService).updateOrder(eq(7L), captor.capture());
+		assertThat(captor.getValue().getSalePrice()).isNull();
 	}
 
 	@Test
