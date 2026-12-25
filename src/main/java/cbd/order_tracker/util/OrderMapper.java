@@ -95,14 +95,12 @@ public class OrderMapper {
 		dto.setPlannedEndingDate(orderRecord.getPlannedEndingDate());
 		dto.setDeadlineStatus(DeadlineStatus.of(orderRecord.getPlannedEndingDate(), orderRecord.getStatus(),
 				orderRecord.getExecutionStatus(), DeadlineStatus.today()));
-		BigDecimal priceForCalculation = orderRecord.isLegalEntity() ? orderRecord.getSalePriceWithTax() : orderRecord.getSalePrice();
-		BigDecimal priceDifference = orderRecord.getSalePrice().subtract(orderRecord.getAcquisitionCost());
-		BigDecimal amountLefToPay = priceForCalculation.subtract(orderRecord.getAmountPaid());
-		dto.setAmountLeftToPay(amountLefToPay);
 		dto.setExtension(orderRecord.getExtension());
 
 		if (isAdmin) {
-
+			BigDecimal priceForCalculation = orderRecord.isLegalEntity() ? orderRecord.getSalePriceWithTax() : orderRecord.getSalePrice();
+			BigDecimal priceDifference = orderRecord.getSalePrice().subtract(orderRecord.getAcquisitionCost());
+			dto.setAmountLeftToPay(priceForCalculation.subtract(orderRecord.getAmountPaid()));
 			dto.setAmountPaid(orderRecord.getAmountPaid());
 			dto.setSalePrice(orderRecord.getSalePrice());
 			dto.setSalePriceWithTax(orderRecord.getSalePriceWithTax());
