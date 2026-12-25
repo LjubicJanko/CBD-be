@@ -1,5 +1,6 @@
 package cbd.order_tracker.contract;
 
+import cbd.order_tracker.controller.AttendanceController;
 import cbd.order_tracker.controller.AuthenticationController;
 import cbd.order_tracker.controller.BannersController;
 import cbd.order_tracker.controller.NotificationController;
@@ -33,6 +34,7 @@ import cbd.order_tracker.model.dto.request.OrderExtensionReqDto;
 import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.dto.request.PaymentRequestDto;
 import cbd.order_tracker.model.dto.request.RegisterUserDto;
+import cbd.order_tracker.model.dto.response.AttendanceEmployeeDto;
 import cbd.order_tracker.model.dto.response.BannerResDto;
 import cbd.order_tracker.model.dto.response.DeadlineCountsDto;
 import cbd.order_tracker.model.dto.response.LoginResponse;
@@ -55,6 +57,7 @@ import cbd.order_tracker.model.dto.response.UnreadCountDto;
 import cbd.order_tracker.model.dto.response.UpdatePaymentsResponse;
 import cbd.order_tracker.model.dto.response.UserDto;
 import cbd.order_tracker.model.enums.PageType;
+import cbd.order_tracker.service.AttendanceService;
 import cbd.order_tracker.service.AuthenticationService;
 import cbd.order_tracker.service.BannerService;
 import cbd.order_tracker.service.NotificationService;
@@ -142,7 +145,8 @@ class ApiContractTest {
 						new PublicController(platformService),
 						new BannersController(bannerService),
 						new NotificationController(notificationService),
-						new ReportController(reportService))
+						new ReportController(reportService),
+						new AttendanceController(mock(AttendanceService.class), userService))
 				.setControllerAdvice(new GlobalExceptionHandler())
 				.setMessageConverters(new ByteArrayHttpMessageConverter(), new MappingJackson2HttpMessageConverter(mapper))
 				.build();
@@ -272,6 +276,18 @@ class ApiContractTest {
 		when(userService.allUsers()).thenReturn(List.of(user()));
 
 		assertUserShape(json(mvc.perform(get("/api/profile/admin/allUsers")).andExpect(status().isOk())).get(0));
+	}
+
+	@Test
+	void attendanceEmployeesExposeOnlyIdAndNames() throws Exception {
+		when(userService.attendanceEmployees()).thenReturn(List.of(new AttendanceEmployeeDto(1, "Ana Anic", "ana")));
+
+		JsonNode body = json(mvc.perform(get("/api/attendance/employees")).andExpect(status().isOk()));
+
+		assertThat(keys(body.get(0))).isEqualTo(Set.of("id", "fullName", "username"));
+		assertThat(body.get(0).get("id").asInt()).isEqualTo(1);
+		assertThat(body.get(0).get("fullName").asText()).isEqualTo("Ana Anic");
+		assertThat(body.get(0).get("username").asText()).isEqualTo("ana");
 	}
 
 	@Test

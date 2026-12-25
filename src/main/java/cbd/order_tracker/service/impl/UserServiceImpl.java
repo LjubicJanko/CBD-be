@@ -2,6 +2,7 @@ package cbd.order_tracker.service.impl;
 
 import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.model.User;
+import cbd.order_tracker.model.dto.response.AttendanceEmployeeDto;
 import cbd.order_tracker.model.dto.response.UserDto;
 import cbd.order_tracker.repository.UserRepository;
 import cbd.order_tracker.service.UserService;
@@ -26,6 +27,15 @@ public class UserServiceImpl implements UserService {
 		return userRepository.findAllWithRolesAndPrivileges(TenantContext.requireTenantId())
 				.stream()
 				.map(UserMapper::toUserDto)
+				.toList();
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<AttendanceEmployeeDto> attendanceEmployees() {
+		return userRepository.findAllWithRolesAndPrivileges(TenantContext.requireTenantId())
+				.stream()
+				.map(UserMapper::toAttendanceEmployeeDto)
 				.toList();
 	}
 
