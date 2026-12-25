@@ -338,7 +338,8 @@ class NotificationApiIntegrationTest {
 		String trackingId = requestExtension(EXTENSION_BODY).get("trackingId").asText();
 
 		mvc.perform(put("/api/orderExtend/acme-notif/editContactInfo/" + trackingId).contentType(MediaType.APPLICATION_JSON)
-				.content("{\"fullName\":\"Petar Jovanovic\",\"phoneNumber\":\"+381 63 1112222\"}"))
+				.content("{\"fullName\":\"Petar Jovanovic\",\"phoneNumber\":\"+381 63 1112222\","
+						+ "\"address\":\"Knez Mihailova 1\",\"zipCode\":\"11000\",\"city\":\"Beograd\"}"))
 				.andExpect(status().isOk());
 
 		JsonNode n = list(admin1, "").get(0);

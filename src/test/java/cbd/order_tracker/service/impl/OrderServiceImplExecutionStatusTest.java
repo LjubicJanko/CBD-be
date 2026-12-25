@@ -509,7 +509,7 @@ class OrderServiceImplExecutionStatusTest {
 	// ---------------------------------------------------------------- planned ending date on pause / reactivate
 
 	private static java.time.LocalDate today() {
-		return java.time.LocalDate.now();
+		return cbd.order_tracker.model.DeadlineStatus.today();
 	}
 
 	@Test

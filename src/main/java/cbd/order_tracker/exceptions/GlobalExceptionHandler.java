@@ -41,6 +41,13 @@ public class GlobalExceptionHandler {
 		return errorDetail;
 	}
 
+	@ExceptionHandler(OrderNotEditableException.class)
+	public ProblemDetail handleOrderNotEditable(OrderNotEditableException exception) {
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(409), exception.getMessage());
+		errorDetail.setProperty("description", exception.getMessage());
+		return errorDetail;
+	}
+
 	@ExceptionHandler(TenantInactiveException.class)
 	public ProblemDetail handleTenantInactive(TenantInactiveException exception) {
 		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(410), exception.getMessage());
