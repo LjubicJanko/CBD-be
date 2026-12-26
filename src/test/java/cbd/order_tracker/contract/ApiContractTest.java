@@ -850,7 +850,7 @@ class ApiContractTest {
 
 		assertThat(keys(body)).isEqualTo(Set.of("id", "trackingId", "name", "description", "plannedEndingDate",
 				"lastUpdatedDate", "status", "legalEntity", "amountLeftToPay", "amountLeftToPayWithTax", "postalCode",
-				"postalService", "extension", "contactInfo", "aliasIds", "dateWhenMovedToDone"));
+				"postalService", "extension", "contactInfo", "aliasIds", "dateWhenMovedToDone", "editable"));
 		assertThat(body.get("dateWhenMovedToDone").isNull()).isTrue();
 	}
 
@@ -891,8 +891,30 @@ class ApiContractTest {
 		ArgumentCaptor<OrderExtensionReqDto> captor = ArgumentCaptor.forClass(OrderExtensionReqDto.class);
 		verify(orderService).createExtension(eq("acme"), captor.capture());
 		assertThat(captor.getValue().getContactInfo().getCity()).isEqualTo("Beograd");
-		assertThat(keys(body)).isEqualTo(Set.of("id", "name", "description", "status", "executionStatus", "trackingId",
-				"statusHistory", "payments", "contactInfo", "extension", "aliasIds"));
+		assertThat(keys(body)).isEqualTo(EXTENSION_KEYS);
+	}
+
+	private static final Set<String> EXTENSION_KEYS = Set.of("id", "name", "description", "status", "executionStatus",
+			"trackingId", "statusHistory", "payments", "contactInfo", "extension", "aliasIds", "editable");
+
+	@ParameterizedTest
+	@ValueSource(strings = {"edit", "editContactInfo"})
+	void publicExtensionSavesReturnTheExtensionShape(String path) throws Exception {
+		OrderExtensionDto saved = new OrderExtensionDto();
+		saved.setId(7L);
+		saved.setEditable(true);
+		when(orderService.editExtension(eq("acme"), eq("abc"), any())).thenReturn(saved);
+		when(orderService.editContactInfo(eq("acme"), eq("abc"), any())).thenReturn(saved);
+		String contact = mapper.writeValueAsString(contactInfo());
+		String content = path.equals("edit")
+				? "{\"name\":\"Dres\",\"description\":\"10 kom\",\"contactInfo\":" + contact + "}"
+				: contact;
+
+		JsonNode body = json(mvc.perform(put("/api/orderExtend/acme/" + path + "/abc")
+				.contentType(MediaType.APPLICATION_JSON).content(content)).andExpect(status().isOk()));
+
+		assertThat(keys(body)).isEqualTo(EXTENSION_KEYS);
+		assertThat(body.get("editable").asBoolean()).isTrue();
 	}
 
 	@Test

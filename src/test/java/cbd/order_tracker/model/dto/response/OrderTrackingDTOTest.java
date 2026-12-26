@@ -6,6 +6,7 @@ import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.OrderStatusHistory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.math.BigDecimal;
@@ -15,11 +16,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Public order tracking exposes the date an order actually reached DONE: the stored
- * {@code dateWhenMovedToDone}, falling back to the latest DONE status history entry, and only
- * while the order is DONE.
- */
 class OrderTrackingDTOTest {
 
 	private static final LocalDateTime STORED_DONE = LocalDateTime.of(2026, 11, 20, 14, 30);
@@ -107,6 +103,37 @@ class OrderTrackingDTOTest {
 		OrderTrackingDTO dto = new OrderTrackingDTO(order);
 
 		assertThat(dto.getDateWhenMovedToDone()).isEqualTo(STORED_DONE);
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "none", value = {
+			"true, PENDING, ACTIVE, true",
+			"true, PENDING, PAUSED, true",
+			"true, PENDING, CANCELED, false",
+			"true, PENDING, ARCHIVED, false",
+			"true, PENDING, none, false",
+			"false, PENDING, ACTIVE, false",
+			"false, PENDING, PAUSED, false"
+	})
+	void editableOnlyForAPendingRequestThatIsActiveOrPaused(boolean extension, OrderStatus status,
+			OrderExecutionStatus executionStatus, boolean editable) {
+		assertThat(trackingOf(extension, status, executionStatus).isEditable()).isEqualTo(editable);
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = OrderStatus.class, names = "PENDING", mode = EnumSource.Mode.EXCLUDE)
+	void neverEditableAfterPending(OrderStatus status) {
+		for (OrderExecutionStatus executionStatus : OrderExecutionStatus.values()) {
+			assertThat(trackingOf(true, status, executionStatus).isEditable()).isFalse();
+		}
+	}
+
+	private static OrderTrackingDTO trackingOf(boolean extension, OrderStatus status,
+			OrderExecutionStatus executionStatus) {
+		OrderRecord order = order(status, null, history(status, STORED_DONE));
+		order.setExtension(extension);
+		order.setExecutionStatus(executionStatus);
+		return new OrderTrackingDTO(order);
 	}
 
 	@Test

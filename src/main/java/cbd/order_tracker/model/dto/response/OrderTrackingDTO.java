@@ -32,6 +32,7 @@ public class OrderTrackingDTO {
 	private ContactInfo contactInfo;
 	private List<String> aliasIds;
 	private LocalDateTime dateWhenMovedToDone;
+	private boolean editable;
 
 	public OrderTrackingDTO() {
 	}
@@ -59,6 +60,7 @@ public class OrderTrackingDTO {
 			this.postalService = lastStatusHistoryChange.getPostalService();
 		}
 		this.dateWhenMovedToDone = resolveDateWhenMovedToDone(orderRecord);
+		this.editable = orderRecord.editableByCustomer();
 	}
 
 	private static LocalDateTime resolveDateWhenMovedToDone(OrderRecord orderRecord) {

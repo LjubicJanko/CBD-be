@@ -18,6 +18,13 @@ public class OrderExtensionMapper {
         dto.setExtension(orderRecord.getExtension());
         dto.setContactInfo(orderRecord.getContactInfo());
         dto.setAliasIds(orderRecord.getAliasIds());
+        dto.setEditable(orderRecord.editableByCustomer());
+        return dto;
+    }
+
+    public static OrderExtensionDto toCustomerEditDto(OrderRecord orderRecord) {
+        OrderExtensionDto dto = toDto(orderRecord);
+        dto.setExecutionStatus(null);
         return dto;
     }
 }

@@ -178,6 +178,12 @@ public class OrderRecord {
 	}
 
 
+	public boolean editableByCustomer() {
+		return Boolean.TRUE.equals(extension)
+				&& status == OrderStatus.PENDING
+				&& (executionStatus == OrderExecutionStatus.ACTIVE || executionStatus == OrderExecutionStatus.PAUSED);
+	}
+
 	public void nextStatus(String postalCode, String postalService, String printFilesUrl) {
 		this.status = this.status.next();
 		String historyPrintFilesUrl = null;
