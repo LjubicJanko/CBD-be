@@ -7,6 +7,8 @@ import cbd.order_tracker.model.dto.response.PaymentDto;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -78,6 +80,15 @@ class RequestBodyContractTest {
 		assertThat(dto.getPostalService()).isEqualTo("post");
 		assertThat(dto.getPrintFilesUrl()).isEqualTo("https://example.com/f");
 		assertThat(dto.getExpectedStatus()).isEqualTo(OrderStatus.PRINTING);
+	}
+
+	@Test
+	void changeStatusBodyRequiresTheExpectedStage() {
+		try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+			assertThat(factory.getValidator().validate(new ChangeStatusRequestDto()))
+					.extracting(violation -> violation.getPropertyPath().toString())
+					.containsExactly("expectedStatus");
+		}
 	}
 
 	@Test

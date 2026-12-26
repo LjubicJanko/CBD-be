@@ -284,7 +284,7 @@ class OrderPriceVisibilityAndCombineIntegrationTest {
 			case EDIT -> new Response(ok(caller, edit(order(legalEntity), "edited", "40",
 					",\"salePrice\":100,\"legalEntity\":" + legalEntity)), PRICE_FIELDS, expected);
 			case MOVE -> new Response(ok(caller, body(post("/api/orders/changeStatus/" + order(legalEntity).getId()),
-					"{}")), PRICE_FIELDS, expected);
+					"{\"expectedStatus\":\"SEWING\"}")), PRICE_FIELDS, expected);
 			case PAUSE -> new Response(ok(caller, body(
 					put("/api/orders/changeExecutionStatus/" + order(legalEntity).getId()),
 					"{\"executionStatus\":\"PAUSED\"}")), PRICE_FIELDS, expected);

@@ -4,6 +4,7 @@ import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.exceptions.OrderNotEditableException;
 import cbd.order_tracker.model.ContactInfo;
 import cbd.order_tracker.model.OrderRecord;
+import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.Role;
 import cbd.order_tracker.model.Tenant;
 import cbd.order_tracker.model.User;
@@ -123,6 +124,7 @@ class MySqlPublicOrderEditTest {
 		order = orderRepository.save(order);
 		Long id = order.getId();
 		String trackingId = order.getTrackingId();
+		OrderStatus stage = order.getStatus();
 		SecurityContextHolder.getContext()
 				.setAuthentication(new UsernamePasswordAuthenticationToken(admin, null, List.of()));
 		TenantContext.setTenantId(tenant.getId());
@@ -130,7 +132,7 @@ class MySqlPublicOrderEditTest {
 
 		try {
 			Future<?> edit = new TransactionTemplate(transactionManager).execute(tx -> {
-				orderService.changeStatus(id, null, null, null, null, null);
+				orderService.changeStatus(id, null, null, null, null, stage);
 				entityManager.flush();
 				Future<?> pending = executor.submit(() -> kind.equals("full")
 						? orderService.editExtension(slug, trackingId, request("shirt", "New Name"))

@@ -140,7 +140,7 @@ class OrderServiceImplPrintFilesUrlTest {
 	}
 
 	private OrderDTO changeStatus(String closingComment, String postalCode, String postalService, String url) {
-		return service.changeStatus(ORDER_ID, closingComment, postalCode, postalService, url, null);
+		return service.changeStatus(ORDER_ID, closingComment, postalCode, postalService, url, order.getStatus());
 	}
 
 	private static EditPrintFilesUrlDto editDto(String url) {

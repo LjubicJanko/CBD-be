@@ -37,13 +37,11 @@ class StageMoveConflictIntegrationTest extends AbstractStageMoveIntegrationTest 
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"{}", "{\"expectedStatus\":null}"})
-	void requestWithoutTheExpectedStageIsStillAccepted(String body) throws Exception {
-		OrderRecord order = order(OrderStatus.PRINTING);
+	@ValueSource(strings = {"{}", "{\"expectedStatus\":null}", "{\"closingComment\":\"finished\"}"})
+	void requestWithoutTheExpectedStageIsABadRequestAndChangesNothing(String body) throws Exception {
+		JsonNode problem = assertRefused(admin, order(OrderStatus.PRINTING), body, 400);
 
-		move(admin, order, body).andExpect(status().isOk());
-
-		assertThat(column(order, "status")).isEqualTo("SEWING");
+		assertThat(problem.get("description").asText()).contains("expectedStatus");
 	}
 
 	@Test

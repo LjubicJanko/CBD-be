@@ -1,6 +1,7 @@
 package cbd.order_tracker.controller;
 
 import cbd.order_tracker.model.dto.response.OrderDTO;
+import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.dto.request.ChangeStatusRequestDto;
 import cbd.order_tracker.model.dto.request.EditPrintFilesUrlDto;
 import cbd.order_tracker.service.OrderService;
@@ -51,33 +52,38 @@ class OrderControllerPrintFilesUrlTest {
 	@Test
 	void changeStatusPassesAllBodyValuesIncludingPrintFilesUrlToTheService() {
 		OrderDTO dto = new OrderDTO();
-		when(service.changeStatus(5L, "ready", "ABC123", "post", "https://example.com/f", null)).thenReturn(dto);
+		when(service.changeStatus(5L, "ready", "ABC123", "post", "https://example.com/f", OrderStatus.DESIGN)).thenReturn(dto);
 		ChangeStatusRequestDto body = new ChangeStatusRequestDto();
 		body.setClosingComment("ready");
 		body.setPostalCode("ABC123");
 		body.setPostalService("post");
 		body.setPrintFilesUrl("https://example.com/f");
+		body.setExpectedStatus(OrderStatus.DESIGN);
 
 		OrderDTO result = controller.changeStatus(5L, body);
 
 		assertThat(result).isSameAs(dto);
-		verify(service).changeStatus(5L, "ready", "ABC123", "post", "https://example.com/f", null);
+		verify(service).changeStatus(5L, "ready", "ABC123", "post", "https://example.com/f", OrderStatus.DESIGN);
 	}
 
 	@Test
 	void changeStatusPassesNullPrintFilesUrlWhenTheKeyIsAbsent() {
-		controller.changeStatus(5L, new ChangeStatusRequestDto());
+		ChangeStatusRequestDto body = new ChangeStatusRequestDto();
+		body.setExpectedStatus(OrderStatus.PRINTING);
 
-		verify(service).changeStatus(5L, null, null, null, null, null);
+		controller.changeStatus(5L, body);
+
+		verify(service).changeStatus(5L, null, null, null, null, OrderStatus.PRINTING);
 	}
 
 	@Test
 	void changeStatusPassesABlankPrintFilesUrlThroughUnchanged() {
 		ChangeStatusRequestDto body = new ChangeStatusRequestDto();
 		body.setPrintFilesUrl("   ");
+		body.setExpectedStatus(OrderStatus.DESIGN);
 		controller.changeStatus(5L, body);
 
-		verify(service).changeStatus(5L, null, null, null, "   ", null);
+		verify(service).changeStatus(5L, null, null, null, "   ", OrderStatus.DESIGN);
 	}
 
 	@Test
