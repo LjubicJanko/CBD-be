@@ -130,7 +130,7 @@ class MySqlPublicOrderEditTest {
 
 		try {
 			Future<?> edit = new TransactionTemplate(transactionManager).execute(tx -> {
-				orderService.changeStatus(id, null, null, null, null);
+				orderService.changeStatus(id, null, null, null, null, null);
 				entityManager.flush();
 				Future<?> pending = executor.submit(() -> kind.equals("full")
 						? orderService.editExtension(slug, trackingId, request("shirt", "New Name"))

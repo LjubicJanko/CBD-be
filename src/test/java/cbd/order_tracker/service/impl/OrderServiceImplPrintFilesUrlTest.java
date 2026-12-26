@@ -130,6 +130,7 @@ class OrderServiceImplPrintFilesUrlTest {
 		order = r;
 		history = entries;
 		when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(r));
+		when(orderRepository.findByIdForUpdate(ORDER_ID)).thenReturn(Optional.of(r));
 		when(historyRepository.findByOrderId(ORDER_ID)).thenReturn(entries);
 		return r;
 	}
@@ -139,7 +140,7 @@ class OrderServiceImplPrintFilesUrlTest {
 	}
 
 	private OrderDTO changeStatus(String closingComment, String postalCode, String postalService, String url) {
-		return service.changeStatus(ORDER_ID, closingComment, postalCode, postalService, url);
+		return service.changeStatus(ORDER_ID, closingComment, postalCode, postalService, url, null);
 	}
 
 	private static EditPrintFilesUrlDto editDto(String url) {
@@ -341,7 +342,7 @@ class OrderServiceImplPrintFilesUrlTest {
 	@Test
 	void changeStatusIsTransactional() throws NoSuchMethodException {
 		var method = OrderServiceImpl.class.getMethod("changeStatus",
-				Long.class, String.class, String.class, String.class, String.class);
+				Long.class, String.class, String.class, String.class, String.class, OrderStatus.class);
 
 		assertThat(method.isAnnotationPresent(Transactional.class)).isTrue();
 	}

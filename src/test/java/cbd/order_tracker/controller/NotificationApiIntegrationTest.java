@@ -471,7 +471,7 @@ class NotificationApiIntegrationTest {
 		TenantContext.setTenantId(acme.getId());
 
 		assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
-			orderService.changeStatus(jersey.getId(), null, null, null, null);
+			orderService.changeStatus(jersey.getId(), null, null, null, null, null);
 			assertThat(notificationRepository.count()).isPositive();
 			throw new IllegalStateException("later step failed");
 		})).isInstanceOf(IllegalStateException.class);
