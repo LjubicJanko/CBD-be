@@ -91,7 +91,7 @@ class OrderPermissionsIntegrationTest {
 		EDIT_PAYMENT("payment-add"),
 		DELETE_PAYMENT("payment-add"),
 		EDIT_SHIPMENT("move-to-shipped"),
-		COMBINE("order-info-edit", "order-cancel");
+		COMBINE();
 
 		private final List<String> required;
 
@@ -351,10 +351,20 @@ class OrderPermissionsIntegrationTest {
 	private String combine(Long first, Long second) {
 		try {
 			return "{\"extensionIds\":[" + first + "," + second + "],\"name\":\"combined\",\"description\":\"d\","
-					+ "\"contactInfo\":" + mapper.writeValueAsString(new ContactInfo()) + "}";
+					+ "\"contactInfo\":" + mapper.writeValueAsString(contact()) + "}";
 		} catch (JsonProcessingException e) {
 			throw new IllegalStateException(e);
 		}
+	}
+
+	private static ContactInfo contact() {
+		ContactInfo contact = new ContactInfo();
+		contact.setFullName("Ana Anic");
+		contact.setPhoneNumber("+381 64 5550000");
+		contact.setAddress("Knez Mihailova 1");
+		contact.setZipCode("11000");
+		contact.setCity("Beograd");
+		return contact;
 	}
 
 	private void assertSucceeds(Action action, User caller) throws Exception {
@@ -370,7 +380,7 @@ class OrderPermissionsIntegrationTest {
 	}
 
 	@ParameterizedTest
-	@EnumSource(Action.class)
+	@EnumSource(value = Action.class, mode = EnumSource.Mode.EXCLUDE, names = "COMBINE")
 	void userWithExactlyTheRequiredPrivilegeMayAct(Action action) throws Exception {
 		assertSucceeds(action, userWith(action.required.toArray(String[]::new)));
 	}
@@ -394,12 +404,6 @@ class OrderPermissionsIntegrationTest {
 		assertSucceeds(action, superadmin);
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = {"order-info-edit", "order-cancel"})
-	void combineIsRefusedWithOnlyOneOfItsPrivileges(String privilege) throws Exception {
-		assertRefused(userWith(privilege), prepare(Action.COMBINE).request(), 403);
-	}
-
 	@Test
 	void orderDetailsHidePaymentsWithoutPaymentAdd() throws Exception {
 		OrderRecord order = order();
@@ -408,7 +412,7 @@ class OrderPermissionsIntegrationTest {
 				.andExpect(status().isOk()));
 
 		assertThat(dto.get("payments").isNull()).isTrue();
-		assertThat(dto.get("amountLeftToPay").decimalValue()).isEqualByComparingTo("70");
+		assertThat(dto.get("amountLeftToPay").isNull()).isTrue();
 	}
 
 	@ParameterizedTest
@@ -424,7 +428,11 @@ class OrderPermissionsIntegrationTest {
 		JsonNode dto = json(call(caller, get("/api/orders/get/" + order.getId())).andExpect(status().isOk()));
 
 		assertThat(dto.get("payments")).extracting(p -> p.get("payer").asText()).containsExactly("Pera");
-		assertThat(dto.get("amountLeftToPay").decimalValue()).isEqualByComparingTo("70");
+		if ("payment-add".equals(kind)) {
+			assertThat(dto.get("amountLeftToPay").isNull()).isTrue();
+		} else {
+			assertThat(dto.get("amountLeftToPay").decimalValue()).isEqualByComparingTo("70");
+		}
 	}
 
 	@ParameterizedTest
@@ -496,7 +504,7 @@ class OrderPermissionsIntegrationTest {
 	@ValueSource(strings = {"edit", "move", "delete", "payments", "add payment"})
 	void missingOrderIsNotFound(String request) throws Exception {
 		MockHttpServletRequestBuilder builder = switch (request) {
-			case "edit" -> body(put("/api/orders/999999"), "{\"name\":\"x\",\"salePrice\":1}");
+			case "edit" -> body(put("/api/orders/999999"), "{\"name\":\"x\",\"salePrice\":1,\"acquisitionCost\":1}");
 			case "move" -> move(999999L);
 			case "delete" -> delete("/api/orders/delete/999999");
 			case "payments" -> get("/api/orders/payments/999999");

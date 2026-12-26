@@ -1,5 +1,6 @@
 package cbd.order_tracker.contract;
 
+import cbd.order_tracker.controller.AttendanceController;
 import cbd.order_tracker.controller.AuthenticationController;
 import cbd.order_tracker.controller.BannersController;
 import cbd.order_tracker.controller.NotificationController;
@@ -25,6 +26,7 @@ import cbd.order_tracker.model.Privilege;
 import cbd.order_tracker.model.Role;
 import cbd.order_tracker.model.dto.request.BannerReqDto;
 import cbd.order_tracker.model.dto.request.ChangePasswordDto;
+import cbd.order_tracker.model.dto.request.EditContactInfoReqDto;
 import cbd.order_tracker.model.dto.request.EditPaymentRequestDto;
 import cbd.order_tracker.model.dto.request.LoginUserDto;
 import cbd.order_tracker.model.dto.request.NotificationPreferenceReqDto;
@@ -32,6 +34,7 @@ import cbd.order_tracker.model.dto.request.OrderExtensionReqDto;
 import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.dto.request.PaymentRequestDto;
 import cbd.order_tracker.model.dto.request.RegisterUserDto;
+import cbd.order_tracker.model.dto.response.AttendanceEmployeeDto;
 import cbd.order_tracker.model.dto.response.BannerResDto;
 import cbd.order_tracker.model.dto.response.DeadlineCountsDto;
 import cbd.order_tracker.model.dto.response.LoginResponse;
@@ -54,6 +57,7 @@ import cbd.order_tracker.model.dto.response.UnreadCountDto;
 import cbd.order_tracker.model.dto.response.UpdatePaymentsResponse;
 import cbd.order_tracker.model.dto.response.UserDto;
 import cbd.order_tracker.model.enums.PageType;
+import cbd.order_tracker.service.AttendanceService;
 import cbd.order_tracker.service.AuthenticationService;
 import cbd.order_tracker.service.BannerService;
 import cbd.order_tracker.service.NotificationService;
@@ -141,7 +145,8 @@ class ApiContractTest {
 						new PublicController(platformService),
 						new BannersController(bannerService),
 						new NotificationController(notificationService),
-						new ReportController(reportService))
+						new ReportController(reportService),
+						new AttendanceController(mock(AttendanceService.class), userService))
 				.setControllerAdvice(new GlobalExceptionHandler())
 				.setMessageConverters(new ByteArrayHttpMessageConverter(), new MappingJackson2HttpMessageConverter(mapper))
 				.build();
@@ -274,6 +279,18 @@ class ApiContractTest {
 	}
 
 	@Test
+	void attendanceEmployeesExposeOnlyIdAndNames() throws Exception {
+		when(userService.attendanceEmployees()).thenReturn(List.of(new AttendanceEmployeeDto(1, "Ana Anic", "ana")));
+
+		JsonNode body = json(mvc.perform(get("/api/attendance/employees")).andExpect(status().isOk()));
+
+		assertThat(keys(body.get(0))).isEqualTo(Set.of("id", "fullName", "username"));
+		assertThat(body.get(0).get("id").asInt()).isEqualTo(1);
+		assertThat(body.get(0).get("fullName").asText()).isEqualTo("Ana Anic");
+		assertThat(body.get(0).get("username").asText()).isEqualTo("ana");
+	}
+
+	@Test
 	void signupBindsTheFormAndReturnsAUserDto() throws Exception {
 		when(authenticationService.signup(any())).thenReturn(user());
 
@@ -367,6 +384,7 @@ class ApiContractTest {
 		com.fasterxml.jackson.databind.node.ObjectNode order = mapper.valueToTree(order());
 		order.put("name", "Novi dres");
 		order.put("salePrice", 150);
+		order.put("acquisitionCost", 40);
 		String body = mapper.writeValueAsString(order);
 
 		mvc.perform(put("/api/orders/7").contentType(MediaType.APPLICATION_JSON).content(body))
@@ -380,10 +398,36 @@ class ApiContractTest {
 	}
 
 	@Test
+	void updateOrderWithoutASalePriceReachesTheService() throws Exception {
+		when(orderService.updateOrder(eq(7L), any())).thenReturn(order());
+
+		mvc.perform(put("/api/orders/7").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Dres\",\"acquisitionCost\":40}"))
+				.andExpect(status().isOk());
+
+		ArgumentCaptor<OrderRequestDto> captor = ArgumentCaptor.forClass(OrderRequestDto.class);
+		verify(orderService).updateOrder(eq(7L), captor.capture());
+		assertThat(captor.getValue().getSalePrice()).isNull();
+	}
+
+	@Test
 	void getOrder() throws Exception {
 		when(orderService.getOrderById(7L)).thenReturn(order());
 
 		assertThat(keys(json(mvc.perform(get("/api/orders/get/7")).andExpect(status().isOk())))).isEqualTo(ORDER_KEYS);
+	}
+
+	@Test
+	void editContactInfoBindsTheFlatContactBodyAndReturnsAnOrder() throws Exception {
+		when(orderService.editOrderContactInfo(eq(7L), any())).thenReturn(order());
+
+		JsonNode body = json(mvc.perform(put("/api/orders/editContactInfo/7").contentType(MediaType.APPLICATION_JSON)
+				.content(mapper.writeValueAsString(contactInfo()))).andExpect(status().isOk()));
+
+		ArgumentCaptor<EditContactInfoReqDto> captor = ArgumentCaptor.forClass(EditContactInfoReqDto.class);
+		verify(orderService).editOrderContactInfo(eq(7L), captor.capture());
+		assertThat(captor.getValue().toContactInfo()).isEqualTo(contactInfo());
+		assertThat(keys(body)).isEqualTo(ORDER_KEYS);
+		assertThat(keys(body.get("contactInfo"))).isEqualTo(CONTACT_KEYS);
 	}
 
 	@Test

@@ -1,7 +1,6 @@
 package cbd.order_tracker.service.impl;
 
 import cbd.order_tracker.config.TenantContext;
-import cbd.order_tracker.config.TenantGuard;
 import cbd.order_tracker.exceptions.BannerNotFoundException;
 import cbd.order_tracker.exceptions.TenantNotFoundException;
 import cbd.order_tracker.model.Banner;
@@ -16,6 +15,7 @@ import cbd.order_tracker.repository.TenantRepository;
 import cbd.order_tracker.service.BannerService;
 import cbd.order_tracker.util.BannerMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,9 +34,12 @@ public class BannerServiceImpl implements BannerService {
     }
 
     private Banner findBannerForCurrentTenant(Long id) {
+        Long tenantId = tenantId();
         Banner banner = bannerRepository.findById(id)
                 .orElseThrow(() -> new BannerNotFoundException("Banner not found"));
-        TenantGuard.assertTenantMatch(banner.getTenant());
+        if (banner.getTenant() == null || !banner.getTenant().getId().equals(tenantId)) {
+            throw new AccessDeniedException("Cross-tenant access denied");
+        }
         return banner;
     }
 
@@ -93,10 +96,9 @@ public class BannerServiceImpl implements BannerService {
     @Transactional
     @Override
     public BannerResDto publish(Long bannerId, List<PageType> pages) {
-        // Unpublish all currently active placements for this tenant
-        placementRepository.findAllByActiveTrue(tenantId()).forEach(p -> p.setActive(false));
-
         Banner banner = findBannerForCurrentTenant(bannerId);
+
+        placementRepository.findAllByActiveTrue(tenantId()).forEach(p -> p.setActive(false));
 
         placementRepository.deleteByBanner_Id(bannerId);
 

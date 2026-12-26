@@ -27,8 +27,14 @@ import java.util.Optional;
 @Repository
 public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("SELECT o FROM OrderRecord o WHERE o.id = :id")
+	@Query("SELECT o FROM OrderRecord o WHERE o.id = :id AND o.deleted = false")
 	Optional<OrderRecord> findByIdForUpdate(@Param("id") Long id);
+
+	@Query("SELECT o.id FROM OrderRecord o WHERE o.trackingId = :trackingId AND o.deleted = false AND o.tenant.id = :tenantId")
+	Optional<Long> findIdByTrackingId(@Param("trackingId") String trackingId, @Param("tenantId") Long tenantId);
+
+	@Query("SELECT o.id FROM OrderRecord o JOIN o.aliasIds a WHERE a = :aliasId AND o.deleted = false AND o.tenant.id = :tenantId")
+	Optional<Long> findIdByAliasId(@Param("aliasId") String aliasId, @Param("tenantId") Long tenantId);
 
 	@Query("SELECT o FROM OrderRecord o WHERE o.trackingId = :trackingId AND o.deleted = false AND o.tenant.id = :tenantId")
 	Optional<OrderRecord> findByTrackingId(@Param("trackingId") String trackingId, @Param("tenantId") Long tenantId);

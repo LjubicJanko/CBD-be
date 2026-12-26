@@ -41,8 +41,8 @@ public class GlobalExceptionHandler {
 		return errorDetail;
 	}
 
-	@ExceptionHandler(OrderAlreadyMovedException.class)
-	public ProblemDetail handleOrderAlreadyMoved(OrderAlreadyMovedException exception) {
+	@ExceptionHandler({OrderAlreadyMovedException.class, OrderNotEditableException.class})
+	public ProblemDetail handleOrderConflict(RuntimeException exception) {
 		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(409), exception.getMessage());
 		errorDetail.setProperty("description", exception.getMessage());
 		return errorDetail;

@@ -4,6 +4,7 @@ import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.Tenant;
+import cbd.order_tracker.model.User;
 import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.dto.response.OrderOverviewDto;
 import cbd.order_tracker.model.dto.response.PageableResponse;
@@ -18,6 +19,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
@@ -68,10 +71,14 @@ class OrderServiceImplFetchPageableSortingTest {
 		TenantContext.setSuperadmin(false);
 		TenantContext.setTenantId(tenant.getId());
 		SQL.clear();
+		User staff = new User("Staff", "staff-sort", "pw");
+		SecurityContextHolder.getContext()
+				.setAuthentication(new UsernamePasswordAuthenticationToken(staff, null, List.of()));
 	}
 
 	@AfterEach
 	void cleanup() {
+		SecurityContextHolder.clearContext();
 		TenantContext.clear();
 	}
 

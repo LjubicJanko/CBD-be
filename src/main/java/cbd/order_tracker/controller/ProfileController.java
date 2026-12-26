@@ -59,11 +59,6 @@ public class ProfileController {
 		return ResponseEntity.ok().build();
 	}
 
-	// Resolve the caller's tenant strictly from the JWT-derived context. The auth filter
-	// only populates X-Tenant-Id for superadmins, so for a company_admin this is purely the
-	// token's tenant claim. We reject superadmins outright (they have no "own" tenant — they
-	// use /api/platform) so X-Tenant-Id can never steer these self-service routes. 403 when
-	// there is no tenant context.
 	private Long ownTenantId() {
 		if (TenantContext.isSuperadmin()) {
 			throw new AccessDeniedException("Superadmin has no own tenant; use /api/platform");
@@ -77,6 +72,7 @@ public class ProfileController {
 
 
 	@GetMapping("/admin/allUsers")
+	@PreAuthorize("hasRole('SUPERADMIN') or hasRole('company_admin')")
 	public ResponseEntity<List<UserDto>> allUsers() {
 		return ResponseEntity.ok(userService.allUsers());
 	}

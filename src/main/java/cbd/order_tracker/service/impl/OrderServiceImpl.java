@@ -4,6 +4,7 @@ import cbd.order_tracker.config.FeatureGuard;
 import cbd.order_tracker.config.TenantContext;
 import cbd.order_tracker.config.TenantGuard;
 import cbd.order_tracker.exceptions.OrderAlreadyMovedException;
+import cbd.order_tracker.exceptions.OrderNotEditableException;
 import cbd.order_tracker.exceptions.OrderNotFoundException;
 import cbd.order_tracker.exceptions.PaymentNotFoundException;
 import cbd.order_tracker.exceptions.TenantNotFoundException;
@@ -20,6 +21,7 @@ import cbd.order_tracker.model.dto.response.OrderExtensionDto;
 import cbd.order_tracker.repository.*;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.service.OrderService;
+import cbd.order_tracker.util.ContactInfoValidator;
 import cbd.order_tracker.util.OrderExtensionMapper;
 import cbd.order_tracker.util.OrderMapper;
 import cbd.order_tracker.util.PaymentMapper;
@@ -41,10 +43,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 @Service
@@ -181,23 +185,23 @@ public class OrderServiceImpl implements OrderService {
 		OrderRecord orderRecord = findOrderForCurrentTenant(id);
 		Set<Role> roles = userUtil.getCurrentUserRoles();
 		requirePrivilege(roles, "order-info-edit");
+		boolean isAdmin = OrderMapper.isAdmin(roles);
+		if (isAdmin && order.getSalePrice() == null) {
+			throw new IllegalArgumentException("salePrice is required");
+		}
 		orderRecord.setName(order.getName());
 		orderRecord.setDescription(order.getDescription());
-		if (OrderMapper.isAdmin(roles)) {
+		if (isAdmin) {
 			orderRecord.setNote(order.getNote());
 			if (order.getInternalNote() != null) {
 				orderRecord.setInternalNote(order.getInternalNote());
 			}
+			applySalePrice(orderRecord, order.getSalePrice());
 		} else if (!Boolean.TRUE.equals(orderRecord.getInternalNote())) {
 			orderRecord.setNote(order.getNote());
 		}
-		orderRecord.setSalePrice(order.getSalePrice());
-		orderRecord.setSalePriceWithTax(order.getSalePrice().multiply(BigDecimal.valueOf(1.2)));
 		orderRecord.setAcquisitionCost(order.getAcquisitionCost());
-		BigDecimal paid = orderRecord.getAmountPaid() != null ? orderRecord.getAmountPaid() : BigDecimal.ZERO;
 		BigDecimal cost = orderRecord.getAcquisitionCost() != null ? orderRecord.getAcquisitionCost() : BigDecimal.ZERO;
-		orderRecord.setAmountLeftToPay(orderRecord.getSalePrice().subtract(paid));
-		orderRecord.setAmountLeftToPayWithTax(orderRecord.getSalePriceWithTax().subtract(paid));
 		orderRecord.setPriceDifference(orderRecord.getSalePrice().subtract(cost));
 		orderRecord.setPriority(order.getPriority());
 		orderRecord.setPlannedEndingDate(order.getPlannedEndingDate());
@@ -206,6 +210,14 @@ public class OrderServiceImpl implements OrderService {
 		var history = getOrderStatusHistory(id);
 
 		return OrderMapper.toDto(orderRepository.save(orderRecord), history, roles);
+	}
+
+	private static void applySalePrice(OrderRecord orderRecord, BigDecimal salePrice) {
+		BigDecimal paid = orderRecord.getAmountPaid() != null ? orderRecord.getAmountPaid() : BigDecimal.ZERO;
+		orderRecord.setSalePrice(salePrice);
+		orderRecord.setSalePriceWithTax(salePrice.multiply(BigDecimal.valueOf(1.2)));
+		orderRecord.setAmountLeftToPay(orderRecord.getSalePrice().subtract(paid));
+		orderRecord.setAmountLeftToPayWithTax(orderRecord.getSalePriceWithTax().subtract(paid));
 	}
 
 	@Transactional
@@ -313,11 +325,7 @@ public class OrderServiceImpl implements OrderService {
 		orderRecord.addPayment(payment);
 		orderRecord = orderRepository.save(orderRecord);
 
-		List<PaymentDto> payments = orderRecord.getPayments().stream().map(PaymentMapper::toDto).toList();
-
-		BigDecimal priceForCalculation = orderRecord.isLegalEntity() ? orderRecord.getSalePriceWithTax() : orderRecord.getSalePrice();
-		BigDecimal amountLefToPay = priceForCalculation.subtract(orderRecord.getAmountPaid());
-		return new UpdatePaymentsResponse(payments, orderRecord.getAmountPaid(), amountLefToPay);
+		return toPaymentsResponse(orderRecord);
 	}
 
 	@Transactional
@@ -345,10 +353,7 @@ public class OrderServiceImpl implements OrderService {
 		existingPayment.setNote(updatedPayment.getNote());
 		orderRecord = orderRepository.save(orderRecord);
 
-		List<PaymentDto> payments = orderRecord.getPayments().stream().map(PaymentMapper::toDto).toList();
-		BigDecimal priceForCalculation = orderRecord.isLegalEntity() ? orderRecord.getSalePriceWithTax() : orderRecord.getSalePrice();
-		BigDecimal amountLefToPay = priceForCalculation.subtract(orderRecord.getAmountPaid());
-		return new UpdatePaymentsResponse(payments, orderRecord.getAmountPaid(), amountLefToPay);
+		return toPaymentsResponse(orderRecord);
 	}
 
 	@Transactional
@@ -368,11 +373,17 @@ public class OrderServiceImpl implements OrderService {
 		orderRecord = orderRepository.save(orderRecord);
 		paymentRepository.delete(paymentToDelete);
 
-		List<PaymentDto> payments = orderRecord.getPayments().stream().map(PaymentMapper::toDto).toList();
-		BigDecimal priceForCalculation = orderRecord.isLegalEntity() ? orderRecord.getSalePriceWithTax() : orderRecord.getSalePrice();
-		BigDecimal amountLefToPay = priceForCalculation.subtract(orderRecord.getAmountPaid());
-		return new UpdatePaymentsResponse(payments, orderRecord.getAmountPaid(), amountLefToPay);
+		return toPaymentsResponse(orderRecord);
+	}
 
+	private UpdatePaymentsResponse toPaymentsResponse(OrderRecord orderRecord) {
+		List<PaymentDto> payments = orderRecord.getPayments().stream().map(PaymentMapper::toDto).toList();
+		BigDecimal amountLeftToPay = null;
+		if (OrderMapper.isAdmin(userUtil.getCurrentUserRoles())) {
+			BigDecimal priceForCalculation = orderRecord.isLegalEntity() ? orderRecord.getSalePriceWithTax() : orderRecord.getSalePrice();
+			amountLeftToPay = priceForCalculation.subtract(orderRecord.getAmountPaid());
+		}
+		return new UpdatePaymentsResponse(payments, orderRecord.getAmountPaid(), amountLeftToPay);
 	}
 
 	@Transactional(readOnly = true)
@@ -426,8 +437,11 @@ public class OrderServiceImpl implements OrderService {
 		return toPageableResponse(page, perPage, orderDtos);
 	}
 
-	private static PageableResponse<OrderOverviewDto> toPageableResponse(Integer page, Integer perPage,
+	private PageableResponse<OrderOverviewDto> toPageableResponse(Integer page, Integer perPage,
 			Page<OrderOverviewDto> orderDtos) {
+		if (!OrderMapper.isAdmin(userUtil.getCurrentUserRoles())) {
+			orderDtos.getContent().forEach(dto -> dto.setAmountLeftToPay(null));
+		}
 		return new PageableResponse<>(page, perPage, orderDtos.getTotalPages(),
 				orderDtos.getTotalElements(), orderDtos.getContent());
 	}
@@ -502,10 +516,7 @@ public class OrderServiceImpl implements OrderService {
 			orderRecords = orderRepository.findByNameContainingOrDescriptionContaining(searchTerm, searchTerm, tid, pageRequest);
 		}
 
-		var orderOverviewDtos = orderRecords.stream().map(OrderMapper::toOverviewDto).collect(Collectors.toList());
-		return new PageableResponse<>(
-				page, perPage, orderRecords.getTotalPages(),
-				orderRecords.getTotalElements(), orderOverviewDtos);
+		return toPageableResponse(page, perPage, orderRecords.map(OrderMapper::toOverviewDto));
 	}
 
 	@Transactional(readOnly = true)
@@ -534,16 +545,30 @@ public class OrderServiceImpl implements OrderService {
 	private OrderExtensionDto applyExtensionEdit(String trackingId, OrderExtensionReqDto dto) {
 		validateExtensionRequest(dto);
 
-		Long tid = tenantId();
-		OrderRecord orderRecord = orderRepository.findByTrackingId(trackingId, tid)
-				.or(() -> orderRepository.findByAliasId(trackingId, tid))
+		OrderRecord orderRecord = lockByPublicId(trackingId)
 				.orElseThrow(() -> new OrderNotFoundException("Order with tracking ID '" + trackingId + "' not found"));
+		requirePendingRequest(orderRecord);
 		orderRecord.setName(dto.getName());
 		orderRecord.setDescription(dto.getDescription());
 		ContactInfo contactInfo = dto.getContactInfo();
 		orderRecord.setContactInfo(contactInfo);
 		orderRecord = orderRepository.save(orderRecord);
 		return OrderExtensionMapper.toDto(orderRecord);
+	}
+
+	private Optional<OrderRecord> lockByPublicId(String trackingId) {
+		Long tid = tenantId();
+		return orderRepository.findIdByTrackingId(trackingId, tid)
+				.or(() -> orderRepository.findIdByAliasId(trackingId, tid))
+				.flatMap(orderRepository::findByIdForUpdate);
+	}
+
+	private static void requirePendingRequest(OrderRecord orderRecord) {
+		if (!Boolean.TRUE.equals(orderRecord.getExtension())
+				|| orderRecord.getStatus() != OrderStatus.PENDING
+				|| orderRecord.getExecutionStatus() != OrderExecutionStatus.ACTIVE) {
+			throw new OrderNotEditableException("Only a pending request can be edited");
+		}
 	}
 
 	private void validateExtensionRequest(OrderExtensionReqDto dto) {
@@ -553,25 +578,7 @@ public class OrderServiceImpl implements OrderService {
 		if (dto.getDescription() == null || dto.getDescription().isBlank()) {
 			throw new IllegalArgumentException("Description is required");
 		}
-		ContactInfo ci = dto.getContactInfo();
-		if (ci == null) {
-			throw new IllegalArgumentException("Contact info is required");
-		}
-		if (ci.getFullName() == null || ci.getFullName().isBlank()) {
-			throw new IllegalArgumentException("Full name is required");
-		}
-		if (ci.getPhoneNumber() == null || !ci.getPhoneNumber().matches("^[0-9+\\s-]{6,20}$")) {
-			throw new IllegalArgumentException("Phone number is required and must match format: digits, +, spaces, or dashes (6-20 chars)");
-		}
-		if (ci.getZipCode() == null || !ci.getZipCode().matches("^\\d{4,6}$")) {
-			throw new IllegalArgumentException("Zip code is required and must be 4-6 digits");
-		}
-		if (ci.getCity() == null || ci.getCity().isBlank()) {
-			throw new IllegalArgumentException("City is required");
-		}
-		if (ci.getAddress() == null || ci.getAddress().isBlank()) {
-			throw new IllegalArgumentException("Address is required");
-		}
+		ContactInfoValidator.validate(dto.getContactInfo());
 	}
 
 	@Transactional
@@ -581,13 +588,35 @@ public class OrderServiceImpl implements OrderService {
 	}
 
 	private OrderExtensionDto applyContactInfoEdit(String trackingId, ContactInfo contactInfo) {
-		Long tid = tenantId();
-		OrderRecord orderRecord = orderRepository.findByTrackingId(trackingId, tid)
-				.or(() -> orderRepository.findByAliasId(trackingId, tid))
+		ContactInfoValidator.validate(contactInfo);
+
+		OrderRecord orderRecord = lockByPublicId(trackingId)
 				.orElseThrow(() -> new OrderNotFoundException("Order not found"));
+		requirePendingRequest(orderRecord);
 		orderRecord.setContactInfo(contactInfo);
 		orderRecord = orderRepository.save(orderRecord);
 		return OrderExtensionMapper.toDto(orderRecord);
+	}
+
+	@Transactional
+	@Override
+	public OrderDTO editOrderContactInfo(Long id, EditContactInfoReqDto dto) {
+		Set<Role> roles = userUtil.getCurrentUserRoles();
+		if (!OrderMapper.isAdmin(roles)) {
+			throw new AccessDeniedException("Only a company admin can edit contact details");
+		}
+		Long tid = tenantId();
+		OrderRecord orderRecord = orderRepository.findByIdForUpdate(id)
+				.orElseThrow(() -> new OrderNotFoundException("Order not found with id: " + id));
+		if (!tid.equals(orderRecord.getTenant().getId())) {
+			throw new AccessDeniedException("Cross-tenant access denied");
+		}
+		ContactInfo contactInfo = dto.toContactInfo();
+		ContactInfoValidator.validate(contactInfo);
+		orderRecord.setContactInfo(contactInfo);
+		orderRepository.save(orderRecord);
+
+		return OrderMapper.toDto(orderRecord, getOrderStatusHistory(id), roles);
 	}
 
 	@Transactional
@@ -655,12 +684,22 @@ public class OrderServiceImpl implements OrderService {
 		return OrderMapper.toDto(orderRecord, history, roles);
 	}
 
+	private static void requireContactDetails(ContactInfo contactInfo) {
+		if (contactInfo == null || Stream.of(contactInfo.getFullName(), contactInfo.getPhoneNumber(),
+				contactInfo.getAddress(), contactInfo.getZipCode(), contactInfo.getCity())
+				.anyMatch(value -> value == null || value.isBlank())) {
+			throw new IllegalArgumentException("Full name, phone number, address, zip code and city are required");
+		}
+	}
+
 	@Transactional
 	@Override
 	public OrderExtensionDto combineExtensions(CombineExtensionsReqDto dto) {
-		Set<Role> roles = userUtil.getCurrentUserRoles();
-		requirePrivilege(roles, "order-info-edit");
-		requirePrivilege(roles, "order-cancel");
+		if (!OrderMapper.isAdmin(userUtil.getCurrentUserRoles())) {
+			throw new AccessDeniedException("Only a company admin can combine orders");
+		}
+		TenantContext.requireTenantId();
+		requireContactDetails(dto.getContactInfo());
 		List<Long> ids = dto.getExtensionIds();
 		if (ids == null || ids.size() < 2) {
 			throw new IllegalArgumentException("At least 2 extension IDs are required");

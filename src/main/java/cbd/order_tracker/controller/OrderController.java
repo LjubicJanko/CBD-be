@@ -78,7 +78,7 @@ public class OrderController {
 	}
 
 	@PostMapping("/create")
-	public OrderDTO createOrder(@Valid @RequestBody OrderRequestDto order) {
+	public OrderDTO createOrder(@Valid @RequestBody CreateOrderRequestDto order) {
 		return orderService.createOrder(order);
 	}
 
@@ -121,6 +121,11 @@ public class OrderController {
 	@PutMapping("/deletePayment/{id}")
 	public ResponseEntity<UpdatePaymentsResponse> deletePayment(@PathVariable Long id, @RequestParam Long paymentId) {
 		return new ResponseEntity<>(orderService.deletePayment(id, paymentId), HttpStatus.OK);
+	}
+
+	@PutMapping("/editContactInfo/{id}")
+	public OrderDTO editContactInfo(@PathVariable Long id, @Valid @RequestBody EditContactInfoReqDto dto) {
+		return orderService.editOrderContactInfo(id, dto);
 	}
 
 	@PutMapping("/editShipmentInfo/{id}")
