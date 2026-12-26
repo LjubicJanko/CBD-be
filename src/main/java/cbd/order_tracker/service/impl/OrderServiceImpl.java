@@ -547,13 +547,13 @@ public class OrderServiceImpl implements OrderService {
 
 		OrderRecord orderRecord = lockByPublicId(trackingId)
 				.orElseThrow(() -> new OrderNotFoundException("Order with tracking ID '" + trackingId + "' not found"));
-		requirePendingRequest(orderRecord);
+		requireEditableByCustomer(orderRecord);
 		orderRecord.setName(dto.getName());
 		orderRecord.setDescription(dto.getDescription());
 		ContactInfo contactInfo = dto.getContactInfo();
 		orderRecord.setContactInfo(contactInfo);
 		orderRecord = orderRepository.save(orderRecord);
-		return OrderExtensionMapper.toDto(orderRecord);
+		return OrderExtensionMapper.toCustomerEditDto(orderRecord);
 	}
 
 	private Optional<OrderRecord> lockByPublicId(String trackingId) {
@@ -563,11 +563,9 @@ public class OrderServiceImpl implements OrderService {
 				.flatMap(orderRepository::findByIdForUpdate);
 	}
 
-	private static void requirePendingRequest(OrderRecord orderRecord) {
-		if (!Boolean.TRUE.equals(orderRecord.getExtension())
-				|| orderRecord.getStatus() != OrderStatus.PENDING
-				|| orderRecord.getExecutionStatus() != OrderExecutionStatus.ACTIVE) {
-			throw new OrderNotEditableException("Only a pending request can be edited");
+	private static void requireEditableByCustomer(OrderRecord orderRecord) {
+		if (!orderRecord.editableByCustomer()) {
+			throw new OrderNotEditableException("This request can no longer be edited");
 		}
 	}
 
@@ -592,10 +590,10 @@ public class OrderServiceImpl implements OrderService {
 
 		OrderRecord orderRecord = lockByPublicId(trackingId)
 				.orElseThrow(() -> new OrderNotFoundException("Order not found"));
-		requirePendingRequest(orderRecord);
+		requireEditableByCustomer(orderRecord);
 		orderRecord.setContactInfo(contactInfo);
 		orderRecord = orderRepository.save(orderRecord);
-		return OrderExtensionMapper.toDto(orderRecord);
+		return OrderExtensionMapper.toCustomerEditDto(orderRecord);
 	}
 
 	@Transactional
