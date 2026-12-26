@@ -72,6 +72,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.ByteArrayHttpMessageConverter;
@@ -435,10 +436,11 @@ class ApiContractTest {
 		when(orderService.changeStatus(anyLong(), any(), any(), any(), any(), any())).thenReturn(order());
 
 		mvc.perform(post("/api/orders/changeStatus/7").contentType(MediaType.APPLICATION_JSON)
-						.content("{\"closingComment\":\"ok\",\"postalCode\":\"\",\"postalService\":\"\",\"printFilesUrl\":null}"))
+						.content("{\"closingComment\":\"ok\",\"postalCode\":\"\",\"postalService\":\"\",\"printFilesUrl\":null,"
+								+ "\"expectedStatus\":\"SEWING\"}"))
 				.andExpect(status().isOk());
 
-		verify(orderService).changeStatus(7L, "ok", "", "", null, null);
+		verify(orderService).changeStatus(7L, "ok", "", "", null, OrderStatus.SEWING);
 	}
 
 	@Test
@@ -450,6 +452,18 @@ class ApiContractTest {
 				.andExpect(status().isOk());
 
 		verify(orderService).changeStatus(7L, null, null, null, null, OrderStatus.PRINTING);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{}", "{\"expectedStatus\":null}"})
+	void changeStatusWithoutTheExpectedStageIsA400(String content) throws Exception {
+		JsonNode body = json(mvc.perform(post("/api/orders/changeStatus/7").contentType(MediaType.APPLICATION_JSON)
+						.content(content))
+				.andExpect(status().isBadRequest()));
+
+		assertThat(body.get("status").asInt()).isEqualTo(400);
+		assertThat(body.get("description").asText()).contains("expectedStatus");
+		verify(orderService, never()).changeStatus(anyLong(), any(), any(), any(), any(), any());
 	}
 
 	@Test

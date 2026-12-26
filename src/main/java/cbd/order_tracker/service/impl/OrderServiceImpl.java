@@ -283,7 +283,7 @@ public class OrderServiceImpl implements OrderService {
 	public OrderDTO changeStatus(Long id, String closingComment, String postalCode, String postalService, String printFilesUrl,
 			OrderStatus expectedStatus) {
 		OrderRecord orderRecord = lockOrderForCurrentTenant(id);
-		if (expectedStatus != null && expectedStatus != orderRecord.getStatus()) {
+		if (expectedStatus != orderRecord.getStatus()) {
 			throw new OrderAlreadyMovedException(orderRecord.getStatus());
 		}
 		String movePrivilege = NotificationRecipientRules.moveOutPrivilege(orderRecord.getStatus());

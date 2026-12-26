@@ -4,8 +4,11 @@ import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.util.UserUtil;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.http.MediaType;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Set;
@@ -15,10 +18,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -26,9 +31,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 abstract class AbstractStageMoveConcurrencyTest extends AbstractStageMoveIntegrationTest {
 
 	private static final long OVERLAP_WINDOW_MILLIS = 500;
+	private static final long MOVE_START_MILLIS = 2000;
 
 	@SpyBean
 	private UserUtil userUtil;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	private int moveStatus(OrderRecord order, String body) {
 		try {
@@ -68,14 +76,23 @@ abstract class AbstractStageMoveConcurrencyTest extends AbstractStageMoveIntegra
 	}
 
 	@Test
-	void simultaneousMovesWithoutAnExpectedStageRunOneAfterTheOther() {
+	void aMoveThatWaitsForAnotherChangeClosesTheNewestHistoryRow() {
 		OrderRecord order = order(OrderStatus.PRINTING);
 
-		assertThat(moveTwiceSimultaneously(order, "{\"closingComment\":\"finished\"}")).containsExactly(200, 200);
+		CompletableFuture<Integer> move = new TransactionTemplate(transactionManager).execute(tx -> {
+			orderRepository.findByIdForUpdate(order.getId()).orElseThrow();
+			CompletableFuture<Integer> waiting =
+					CompletableFuture.supplyAsync(() -> moveStatus(order, expecting(OrderStatus.PRINTING)));
+			assertThatThrownBy(() -> waiting.get(MOVE_START_MILLIS, TimeUnit.MILLISECONDS))
+					.isInstanceOf(TimeoutException.class);
+			jdbc.update("INSERT INTO order_status_history (order_id, execution_status) VALUES (?, 'ACTIVE')", order.getId());
+			return waiting;
+		});
 
-		assertThat(jdbc.queryForList("SELECT CONCAT(status, ':', COALESCE(closing_comment, '')) FROM order_status_history " +
+		assertThat(move.join()).isEqualTo(200);
+		assertThat(jdbc.queryForList("SELECT COALESCE(closing_comment, 'none') FROM order_status_history " +
 				"WHERE order_id = ? ORDER BY id", String.class, order.getId()))
-				.containsExactly("PRINTING:finished", "SEWING:finished", "SHIP_READY:");
+				.containsExactly("none", "finished", "none");
 	}
 
 	@Test

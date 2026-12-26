@@ -224,7 +224,8 @@ class NotificationApiIntegrationTest {
 	}
 
 	private void moveForward(User as, OrderRecord order) throws Exception {
-		call(as, post("/api/orders/changeStatus/" + order.getId()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+		call(as, post("/api/orders/changeStatus/" + order.getId()).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"expectedStatus\":\"" + order.getStatus() + "\"}"))
 				.andExpect(status().isOk());
 	}
 
@@ -471,7 +472,7 @@ class NotificationApiIntegrationTest {
 		TenantContext.setTenantId(acme.getId());
 
 		assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
-			orderService.changeStatus(jersey.getId(), null, null, null, null, null);
+			orderService.changeStatus(jersey.getId(), null, null, null, null, OrderStatus.DESIGN);
 			assertThat(notificationRepository.count()).isPositive();
 			throw new IllegalStateException("later step failed");
 		})).isInstanceOf(IllegalStateException.class);

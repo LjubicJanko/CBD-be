@@ -251,8 +251,9 @@ class OrderPermissionsIntegrationTest {
 				"{\"executionStatus\":\"" + target + "\",\"note\":\"because\"" + dateField + "}");
 	}
 
-	private static MockHttpServletRequestBuilder move(Long id) {
-		return body(post("/api/orders/changeStatus/" + id), "{\"postalCode\":\"RS1\",\"postalService\":\"post\"}");
+	private static MockHttpServletRequestBuilder move(Long id, OrderStatus stage) {
+		return body(post("/api/orders/changeStatus/" + id),
+				"{\"expectedStatus\":\"" + stage + "\",\"postalCode\":\"RS1\",\"postalService\":\"post\"}");
 	}
 
 	private static String payment(Long id, String amount) {
@@ -266,7 +267,7 @@ class OrderPermissionsIntegrationTest {
 
 	private Prepared moveFrom(OrderStatus from) {
 		OrderRecord order = order(from, OrderExecutionStatus.ACTIVE);
-		return new Prepared(move(order.getId()),
+		return new Prepared(move(order.getId(), from),
 				r -> assertThat(column(order, "status")).isEqualTo(from.next().name()));
 	}
 
@@ -466,7 +467,7 @@ class OrderPermissionsIntegrationTest {
 	void movePrivilegeForOneStageDoesNotAllowAnother() throws Exception {
 		OrderRecord order = order(OrderStatus.PRINTING, OrderExecutionStatus.ACTIVE);
 
-		assertRefused(userWith("move-to-printing"), move(order.getId()), 403);
+		assertRefused(userWith("move-to-printing"), move(order.getId(), OrderStatus.PRINTING), 403);
 	}
 
 	@ParameterizedTest
@@ -478,7 +479,8 @@ class OrderPermissionsIntegrationTest {
 		Long id = order.getId();
 		MockHttpServletRequestBuilder builder = switch (request) {
 			case "bad payment amount" -> body(post("/api/orders/addPayment/" + id), payment(null, "-1"));
-			case "printFilesUrl" -> body(post("/api/orders/changeStatus/" + id), "{\"printFilesUrl\":\"nonsense\"}");
+			case "printFilesUrl" -> body(post("/api/orders/changeStatus/" + id),
+					"{\"expectedStatus\":\"SEWING\",\"printFilesUrl\":\"nonsense\"}");
 			case "unknown payment edit" -> body(put("/api/orders/editPayment/" + id), payment(999999L, "5"));
 			case "unknown payment delete" -> put("/api/orders/deletePayment/" + id).param("paymentId", "999999");
 			case "shipment not shipped" -> body(put("/api/orders/editShipmentInfo/" + id),
@@ -505,7 +507,7 @@ class OrderPermissionsIntegrationTest {
 	void missingOrderIsNotFound(String request) throws Exception {
 		MockHttpServletRequestBuilder builder = switch (request) {
 			case "edit" -> body(put("/api/orders/999999"), "{\"name\":\"x\",\"salePrice\":1,\"acquisitionCost\":1}");
-			case "move" -> move(999999L);
+			case "move" -> move(999999L, OrderStatus.SEWING);
 			case "delete" -> delete("/api/orders/delete/999999");
 			case "payments" -> get("/api/orders/payments/999999");
 			default -> body(post("/api/orders/addPayment/999999"), payment(null, "5"));
@@ -528,8 +530,8 @@ class OrderPermissionsIntegrationTest {
 	void movingADoneOrderIsStillABadRequest() throws Exception {
 		OrderRecord order = order(OrderStatus.DONE, OrderExecutionStatus.ACTIVE);
 
-		assertRefused(userWith(), move(order.getId()), 400);
-		assertRefused(companyAdmin, move(order.getId()), 400);
+		assertRefused(userWith(), move(order.getId(), OrderStatus.DONE), 400);
+		assertRefused(companyAdmin, move(order.getId(), OrderStatus.DONE), 400);
 	}
 
 	@Test
@@ -537,10 +539,10 @@ class OrderPermissionsIntegrationTest {
 		OrderRecord refused = order();
 		OrderRecord allowed = order();
 
-		assertRefused(userWithout(List.of("move-to-ship-ready")), move(refused.getId()), 403);
+		assertRefused(userWithout(List.of("move-to-ship-ready")), move(refused.getId(), OrderStatus.SEWING), 403);
 		assertThat(count("notification")).isZero();
 
-		call(userWith("move-to-ship-ready"), move(allowed.getId())).andExpect(status().isOk());
+		call(userWith("move-to-ship-ready"), move(allowed.getId(), OrderStatus.SEWING)).andExpect(status().isOk());
 		assertThat(count("notification")).isPositive();
 	}
 }
