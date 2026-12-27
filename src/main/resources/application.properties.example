@@ -25,3 +25,5 @@ spring.datasource.password=
 #   openssl rand -hex 32
 # Rotating this value invalidates every issued token — coordinate as a logout-for-all event.
 security.jwt.secret-key=
+
+app.cors.additional-origins=${APP_CORS_ADDITIONAL_ORIGINS:}

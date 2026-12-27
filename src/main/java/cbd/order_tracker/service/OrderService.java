@@ -56,6 +56,8 @@ public interface OrderService {
 
     OrderTrackingDTO getOrderByTrackingId(String tenantSlug, String trackingId);
 
+    CustomOrderFileDto getCustomOrderFile(Long id, FileKind kind);
+
     void deleteOrder(Long id);
 
     PageableResponse<OrderOverviewDto> searchOrders(String searchTerm, Integer page, Integer perPage);

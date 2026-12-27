@@ -7,7 +7,6 @@ import lombok.Data;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Data
 public class TenantPublicDto {
@@ -29,11 +28,8 @@ public class TenantPublicDto {
 				? "/api/public/tenants/" + tenant.getSlug() + "/logo"
 				: null;
 		this.socialLink = tenant.getSocialLink() != null ? new SocialLinkDto(tenant.getSocialLink()) : null;
-		// Only expose public-facing modules to anonymous callers.
 		this.features = tenant.getFeatures() == null ? new LinkedHashSet<>()
-				: tenant.getFeatures().stream()
-						.filter(Feature.PUBLIC_KEYS::contains)
-						.collect(Collectors.toCollection(LinkedHashSet::new));
+				: Feature.publicKeysOf(tenant.getFeatures());
 		this.accentColor = tenant.getAccentColor();
 		this.backgroundColor = tenant.getBackgroundColor();
 		this.textColor = tenant.getTextColor();

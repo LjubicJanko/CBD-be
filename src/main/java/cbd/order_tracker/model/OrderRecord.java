@@ -6,6 +6,7 @@ import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLRestriction;
 
@@ -104,6 +105,10 @@ public class OrderRecord {
 	@Column(name = "extension", nullable = false)
 	private Boolean extension = false;
 
+	@Column(name = "customer_order", nullable = false)
+	@ColumnDefault("false")
+	private boolean customerOrder;
+
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "tenant_id")
 	@JsonIgnore
@@ -125,9 +130,20 @@ public class OrderRecord {
 	}
 
 	public OrderRecord(OrderExtensionReqDto extensionReqDto) {
-		this.name = extensionReqDto.getName();
-		this.description = extensionReqDto.getDescription();
-		this.contactInfo = extensionReqDto.getContactInfo();
+		this(extensionReqDto.getName(), extensionReqDto.getDescription(), extensionReqDto.getContactInfo());
+		this.extension = true;
+	}
+
+	public static OrderRecord customerOrder(String name, String description, ContactInfo contactInfo) {
+		OrderRecord order = new OrderRecord(name, description, contactInfo);
+		order.customerOrder = true;
+		return order;
+	}
+
+	private OrderRecord(String name, String description, ContactInfo contactInfo) {
+		this.name = name;
+		this.description = description;
+		this.contactInfo = contactInfo;
 		this.trackingId = UUID.randomUUID().toString().substring(0, 8);
 		this.creationTime = LocalDateTime.now();
 
@@ -136,7 +152,6 @@ public class OrderRecord {
 		this.acquisitionCost = BigDecimal.ZERO;
 		this.statusHistory = new ArrayList<>();
 		this.payments = new ArrayList<>();
-		this.extension = true;
 		this.amountPaid = BigDecimal.ZERO;
 		this.salePrice = BigDecimal.ZERO;
 		this.salePriceWithTax = BigDecimal.ZERO;
@@ -179,13 +194,28 @@ public class OrderRecord {
 
 
 	public boolean editableByCustomer() {
-		return Boolean.TRUE.equals(extension)
-				&& status == OrderStatus.PENDING
+		return Boolean.TRUE.equals(extension) && pendingAndOpen();
+	}
+
+	public boolean editableAsCustomerOrder() {
+		return customerOrder && pendingAndOpen();
+	}
+
+	private boolean pendingAndOpen() {
+		return status == OrderStatus.PENDING
 				&& (executionStatus == OrderExecutionStatus.ACTIVE || executionStatus == OrderExecutionStatus.PAUSED);
 	}
 
+	public boolean awaitsApproval() {
+		return customerOrder && status == OrderStatus.PENDING;
+	}
+
+	public OrderStatus nextStage() {
+		return awaitsApproval() ? OrderStatus.DESIGN : status.next();
+	}
+
 	public void nextStatus(String postalCode, String postalService, String printFilesUrl) {
-		this.status = this.status.next();
+		this.status = nextStage();
 		String historyPrintFilesUrl = null;
 		if(status.equals(OrderStatus.SHIPPED)) {
 			this.postalService = postalService;

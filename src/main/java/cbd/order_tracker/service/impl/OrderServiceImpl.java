@@ -19,6 +19,7 @@ import cbd.order_tracker.model.dto.request.OrderRequestDto;
 import cbd.order_tracker.model.enums.Feature;
 import cbd.order_tracker.model.dto.response.OrderExtensionDto;
 import cbd.order_tracker.repository.*;
+import cbd.order_tracker.service.CustomOrderQueryService;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.service.OrderService;
 import cbd.order_tracker.util.ContactInfoValidator;
@@ -68,6 +69,7 @@ public class OrderServiceImpl implements OrderService {
 	private final TenantRepository tenantRepository;
 	private final FeatureGuard featureGuard;
 	private final NotificationService notificationService;
+	private final CustomOrderQueryService customOrderQueryService;
 
 	private OrderRecord findOrderForCurrentTenant(Long id) {
 		OrderRecord order = orderRepository.findById(id)
@@ -149,6 +151,23 @@ public class OrderServiceImpl implements OrderService {
 		}
 	}
 
+	private OrderDTO toStaffDto(OrderRecord orderRecord, List<OrderStatusHistory> history, Collection<Role> roles) {
+		return toStaffDto(orderRecord, history, roles, null);
+	}
+
+	private OrderDTO toStaffDto(OrderRecord orderRecord, List<OrderStatusHistory> history, Collection<Role> roles,
+			List<Payment> payments) {
+		OrderDTO dto = OrderMapper.toDto(orderRecord, history, roles, payments);
+		if (orderRecord.isCustomerOrder()) {
+			dto.setCustomOrder(customOrderOf(orderRecord));
+		}
+		return dto;
+	}
+
+	private CustomOrderDto customOrderOf(OrderRecord orderRecord) {
+		return customOrderQueryService.findByOrderIds(List.of(orderRecord.getId())).get(orderRecord.getId());
+	}
+
 	@Transactional
 	@Override
 	public OrderDTO createOrder(OrderRequestDto order) {
@@ -163,7 +182,7 @@ public class OrderServiceImpl implements OrderService {
 		}
 		OrderRecord orderRecord = orderRepository.save(newOrder);
 
-		return OrderMapper.toDto(orderRecord, new ArrayList<>(), roles);
+		return toStaffDto(orderRecord, new ArrayList<>(), roles);
 	}
 
 	@Transactional
@@ -209,7 +228,7 @@ public class OrderServiceImpl implements OrderService {
 
 		var history = getOrderStatusHistory(id);
 
-		return OrderMapper.toDto(orderRepository.save(orderRecord), history, roles);
+		return toStaffDto(orderRepository.save(orderRecord), history, roles);
 	}
 
 	private static void applySalePrice(OrderRecord orderRecord, BigDecimal salePrice) {
@@ -263,7 +282,7 @@ public class OrderServiceImpl implements OrderService {
 			notificationService.notifyExecutionStatusChanged(orderRecord, previousExecutionStatus, executionStatus, historyId);
 		}
 
-		return OrderMapper.toDto(orderRecord, history, roles);
+		return toStaffDto(orderRecord, history, roles);
 	}
 
 	@Transactional
@@ -286,14 +305,20 @@ public class OrderServiceImpl implements OrderService {
 		if (expectedStatus != orderRecord.getStatus()) {
 			throw new OrderAlreadyMovedException(orderRecord.getStatus());
 		}
-		String movePrivilege = NotificationRecipientRules.moveOutPrivilege(orderRecord.getStatus());
-		if (movePrivilege != null) {
-			requirePrivilege(movePrivilege);
+		if (orderRecord.awaitsApproval()) {
+			if (!OrderMapper.isAdmin(userUtil.getCurrentUserRoles())) {
+				throw new AccessDeniedException("Only a company admin can approve a customer order");
+			}
+		} else {
+			String movePrivilege = NotificationRecipientRules.moveOutPrivilege(orderRecord.getStatus());
+			if (movePrivilege != null) {
+				requirePrivilege(movePrivilege);
+			}
 		}
 		String link = PrintFilesUrlValidator.normalize(printFilesUrl);
 		if (link != null) {
 			PrintFilesUrlValidator.validate(link);
-			if (orderRecord.getStatus().next() != OrderStatus.PRINT_READY) {
+			if (orderRecord.nextStage() != OrderStatus.PRINT_READY) {
 				throw new IllegalArgumentException("printFilesUrl can only be set when moving the order to PRINT_READY");
 			}
 		}
@@ -313,7 +338,7 @@ public class OrderServiceImpl implements OrderService {
 		notificationService.notifyStatusChanged(orderRecord, fromStatus, toStatus, historyId);
 		Set<Role> roles = userUtil.getCurrentUserRoles();
 
-		return OrderMapper.toDto(orderRecord, history, roles);
+		return toStaffDto(orderRecord, history, roles);
 	}
 
 	@Transactional
@@ -394,7 +419,7 @@ public class OrderServiceImpl implements OrderService {
 		List<OrderStatusHistory> history = statusHistoryRepository.findByOrderId(id);
 		List<Payment> payments = isAllowed(roles, "payment-add") ? paymentRepository.findByOrderId(id) : null;
 
-		return OrderMapper.toDto(orderRecord, history, roles, payments);
+		return toStaffDto(orderRecord, history, roles, payments);
 	}
 
 	@Transactional(readOnly = true)
@@ -471,8 +496,16 @@ public class OrderServiceImpl implements OrderService {
 				.collect(Collectors.groupingBy(h -> h.getOrder().getId()));
 
 		Set<Role> roles = userUtil.getCurrentUserRoles();
+		Map<Long, CustomOrderDto> customOrders = customOrderQueryService.findByOrderIds(orderRecordList.stream()
+				.filter(OrderRecord::isCustomerOrder)
+				.map(OrderRecord::getId)
+				.toList());
 		return orderRecordList.stream()
-				.map(o -> OrderMapper.toDto(o, historyByOrder.getOrDefault(o.getId(), List.of()), roles))
+				.map(o -> {
+					OrderDTO dto = OrderMapper.toDto(o, historyByOrder.getOrDefault(o.getId(), List.of()), roles);
+					dto.setCustomOrder(customOrders.get(o.getId()));
+					return dto;
+				})
 				.collect(Collectors.toList());
 	}
 
@@ -480,14 +513,32 @@ public class OrderServiceImpl implements OrderService {
 	@Override
 	public OrderTrackingDTO getOrderByTrackingId(String tenantSlug, String trackingId) {
 		Tenant tenant = findActiveTenantBySlug(tenantSlug);
-		featureGuard.requireFeature(tenant, Feature.ORDER_EXTENSION.getKey());
+		if (!featureGuard.hasFeature(tenant, Feature.CUSTOM_ORDER.getKey())) {
+			featureGuard.requireFeature(tenant, Feature.ORDER_EXTENSION.getKey());
+		}
 		Long tid = tenant.getId();
 		OrderRecord orderRecord = orderRepository.findByTrackingId(trackingId, tid)
 				.or(() -> orderRepository.findByAliasId(trackingId, tid))
 				.orElseThrow(() -> new OrderNotFoundException("Order not found"));
 		List<OrderStatusHistory> history = getOrderStatusHistory(orderRecord.getId());
 		orderRecord.setStatusHistory(history);
-        return OrderMapper.toOrderTrackingDTO(orderRecord);
+		OrderTrackingDTO dto = OrderMapper.toOrderTrackingDTO(orderRecord);
+		if (orderRecord.isCustomerOrder()) {
+			dto.setExecutionStatus(orderRecord.getExecutionStatus());
+			dto.setCustomOrder(customOrderOf(orderRecord));
+			dto.setEditable(orderRecord.editableAsCustomerOrder()
+					&& featureGuard.hasFeature(tenant, Feature.CUSTOM_ORDER.getKey()));
+		} else if (!featureGuard.hasFeature(tenant, Feature.ORDER_EXTENSION.getKey())) {
+			dto.setEditable(false);
+		}
+		return dto;
+	}
+
+	@Transactional(readOnly = true)
+	@Override
+	public CustomOrderFileDto getCustomOrderFile(Long id, FileKind kind) {
+		findOrderForCurrentTenant(id);
+		return customOrderQueryService.findFile(id, kind);
 	}
 
 	@Transactional
@@ -614,7 +665,7 @@ public class OrderServiceImpl implements OrderService {
 		orderRecord.setContactInfo(contactInfo);
 		orderRepository.save(orderRecord);
 
-		return OrderMapper.toDto(orderRecord, getOrderStatusHistory(id), roles);
+		return toStaffDto(orderRecord, getOrderStatusHistory(id), roles);
 	}
 
 	@Transactional
@@ -651,7 +702,7 @@ public class OrderServiceImpl implements OrderService {
 
 		Set<Role> roles = userUtil.getCurrentUserRoles();
 
-		return OrderMapper.toDto(orderRecord, history, roles);
+		return toStaffDto(orderRecord, history, roles);
 	}
 
 	@Transactional
@@ -679,7 +730,7 @@ public class OrderServiceImpl implements OrderService {
 
 		Set<Role> roles = userUtil.getCurrentUserRoles();
 
-		return OrderMapper.toDto(orderRecord, history, roles);
+		return toStaffDto(orderRecord, history, roles);
 	}
 
 	private static void requireContactDetails(ContactInfo contactInfo) {

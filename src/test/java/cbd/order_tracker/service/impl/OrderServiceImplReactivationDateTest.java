@@ -14,6 +14,7 @@ import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
 import cbd.order_tracker.repository.TenantRepository;
+import cbd.order_tracker.service.CustomOrderQueryService;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.util.UserUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -42,7 +43,7 @@ class OrderServiceImplReactivationDateTest {
 	private final UserUtil userUtil = mock(UserUtil.class);
 	private final OrderServiceImpl service = new OrderServiceImpl(userUtil, orderRepository,
 			mock(PaymentRepository.class), mock(OrderStatusHistoryRepository.class), mock(TenantRepository.class),
-			mock(FeatureGuard.class), mock(NotificationService.class));
+			mock(FeatureGuard.class), mock(NotificationService.class), mock(CustomOrderQueryService.class));
 	private TimeZone original;
 	private OrderRecord order;
 

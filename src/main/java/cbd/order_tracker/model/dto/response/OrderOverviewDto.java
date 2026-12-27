@@ -22,6 +22,7 @@ public class OrderOverviewDto {
 	private String postalService;
 	private String printFilesUrl;
 	private boolean extension;
+	private boolean customerOrder;
 
 	public OrderOverviewDto() {
 	}
@@ -45,6 +46,7 @@ public class OrderOverviewDto {
 		BigDecimal amountLefToPay = priceForCalculation.subtract(orderRecord.getAmountPaid());
 		this.setAmountLeftToPay(amountLefToPay);
 		this.extension = Boolean.TRUE.equals(orderRecord.getExtension());
+		this.customerOrder = orderRecord.isCustomerOrder();
 		this.deadlineStatus = DeadlineStatus.of(plannedEndingDate, status, executionStatus, DeadlineStatus.today());
 	}
 
@@ -64,8 +66,10 @@ public class OrderOverviewDto {
 			boolean legalEntity,
 			BigDecimal amountPaid,
 			Boolean extension,
-			String printFilesUrl
+			String printFilesUrl,
+			boolean customerOrder
 	) {
+		this.customerOrder = customerOrder;
 		this.id = id;
 		this.name = name;
 		this.description = description;
@@ -192,5 +196,13 @@ public class OrderOverviewDto {
 
 	public void setExtension(boolean extension) {
 		this.extension = extension;
+	}
+
+	public boolean isCustomerOrder() {
+		return customerOrder;
+	}
+
+	public void setCustomerOrder(boolean customerOrder) {
+		this.customerOrder = customerOrder;
 	}
 }

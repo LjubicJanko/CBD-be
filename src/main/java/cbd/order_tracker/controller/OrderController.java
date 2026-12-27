@@ -1,5 +1,6 @@
 package cbd.order_tracker.controller;
 
+import cbd.order_tracker.model.FileKind;
 import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderPriority;
 import cbd.order_tracker.model.OrderStatus;
@@ -14,6 +15,8 @@ import cbd.order_tracker.model.dto.response.OrderExtensionDto;
 import cbd.order_tracker.service.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -31,6 +34,16 @@ public class OrderController {
 	@GetMapping("/get/{id}")
 	public ResponseEntity<OrderDTO> getOrderById(@PathVariable Long id) {
 		return new ResponseEntity<>(orderService.getOrderById(id), HttpStatus.OK);
+	}
+
+	@GetMapping("/{id}/files/{kind}")
+	public ResponseEntity<byte[]> getCustomOrderFile(@PathVariable Long id, @PathVariable FileKind kind) {
+		CustomOrderFileDto file = orderService.getCustomOrderFile(id, kind);
+		return ResponseEntity.ok()
+				.header(HttpHeaders.CONTENT_TYPE, file.contentType())
+				.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.fileName()).build().toString())
+				.header("X-Content-Type-Options", "nosniff")
+				.body(file.bytes());
 	}
 
 	@GetMapping("/get")

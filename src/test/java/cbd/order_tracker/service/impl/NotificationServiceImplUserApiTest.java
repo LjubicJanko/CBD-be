@@ -34,6 +34,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -147,7 +148,8 @@ class NotificationServiceImplUserApiTest {
 						tuple(NotificationType.EXECUTION_STATUS_CHANGED, true),
 						tuple(NotificationType.EXTENSIONS_COMBINED, true),
 						tuple(NotificationType.ORDER_AT_RISK, true),
-						tuple(NotificationType.ORDER_LATE, true));
+						tuple(NotificationType.ORDER_LATE, true),
+						tuple(NotificationType.CUSTOMER_ORDER_REQUESTED, true));
 
 		actingAs(maker);
 		assertThat(service.getPreferences()).extracting(NotificationPreferenceDto::getType)
@@ -159,11 +161,11 @@ class NotificationServiceImplUserApiTest {
 	}
 
 	@Test
-	void aNonAdminWhoCanMoveToPrintReadyCanReceiveEveryType() {
+	void aNonAdminWhoCanMoveToPrintReadyCanReceiveEveryTypeButCustomerOrders() {
 		actingAs(user(6, "Designer", role("designer", "move-to-print-ready")));
 
 		assertThat(service.getPreferences()).extracting(NotificationPreferenceDto::getType)
-				.containsExactly(NotificationType.values());
+				.containsExactlyElementsOf(EnumSet.complementOf(EnumSet.of(NotificationType.CUSTOMER_ORDER_REQUESTED)));
 	}
 
 	@Test
@@ -189,7 +191,7 @@ class NotificationServiceImplUserApiTest {
 		verify(preferenceRepository).saveAll(captor.capture());
 		assertThat(captor.getValue()).extracting(NotificationPreference::getUserId, NotificationPreference::getType,
 				NotificationPreference::isEnabled).containsExactly(tuple(2, NotificationType.STATUS_CHANGED, false));
-		assertThat(result).hasSize(6).contains(new NotificationPreferenceDto(NotificationType.STATUS_CHANGED, false));
+		assertThat(result).hasSize(7).contains(new NotificationPreferenceDto(NotificationType.STATUS_CHANGED, false));
 	}
 
 	@Test
