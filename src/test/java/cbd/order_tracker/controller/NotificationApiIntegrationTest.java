@@ -495,7 +495,7 @@ class NotificationApiIntegrationTest {
 		assertThat(forAdmin2).hasSize(1);
 		assertThat(forAdmin2.get(0).get("type").asText()).isEqualTo("EXECUTION_STATUS_CHANGED");
 		JsonNode prefs = json(call(admin2, get("/api/notifications/preferences")).andExpect(status().isOk()));
-		assertThat(prefs).hasSize(6);
+		assertThat(prefs).hasSize(7);
 		for (JsonNode p : prefs) {
 			assertThat(p.get("enabled").asBoolean()).isEqualTo(!"STATUS_CHANGED".equals(p.get("type").asText()));
 		}
@@ -506,7 +506,7 @@ class NotificationApiIntegrationTest {
 		assertThat(json(call(admin1, get("/api/notifications/preferences")).andExpect(status().isOk())))
 				.extracting(p -> p.get("type").asText())
 				.containsExactly("EXTENSION_REQUESTED", "STATUS_CHANGED", "EXECUTION_STATUS_CHANGED", "EXTENSIONS_COMBINED",
-						"ORDER_AT_RISK", "ORDER_LATE");
+						"ORDER_AT_RISK", "ORDER_LATE", "CUSTOMER_ORDER_REQUESTED");
 		assertThat(json(call(maker, get("/api/notifications/preferences")).andExpect(status().isOk())))
 				.extracting(p -> p.get("type").asText())
 				.containsExactly("STATUS_CHANGED", "EXECUTION_STATUS_CHANGED", "ORDER_AT_RISK", "ORDER_LATE");

@@ -47,4 +47,6 @@ public class OrderDTO {
 
 	private ContactInfo contactInfo;
 	private Boolean extension;
+	private boolean customerOrder;
+	private CustomOrderDto customOrder;
 }

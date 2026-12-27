@@ -17,6 +17,7 @@ import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
 import cbd.order_tracker.repository.TenantRepository;
+import cbd.order_tracker.service.CustomOrderQueryService;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.util.UserUtil;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -49,10 +50,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/**
- * Scenarios for setting the print files URL on PRINT_READY orders. HTTP status codes are verified at the
- * service level: IllegalArgumentException maps to 400 through {@link GlobalExceptionHandler}.
- */
 class OrderServiceImplPrintFilesUrlTest {
 
 	private static final Long TENANT_ID = 1L;
@@ -78,7 +75,8 @@ class OrderServiceImplPrintFilesUrlTest {
 		historyRepository = mock(OrderStatusHistoryRepository.class);
 		TenantRepository tenantRepository = mock(TenantRepository.class);
 		service = new OrderServiceImpl(userUtil, orderRepository, mock(PaymentRepository.class),
-				historyRepository, tenantRepository, mock(FeatureGuard.class), mock(NotificationService.class));
+				historyRepository, tenantRepository, mock(FeatureGuard.class), mock(NotificationService.class),
+						mock(CustomOrderQueryService.class));
 		tenant = new Tenant("Acme", "acme");
 		tenant.setId(TENANT_ID);
 		TenantContext.setSuperadmin(false);
@@ -108,7 +106,6 @@ class OrderServiceImplPrintFilesUrlTest {
 		return o;
 	}
 
-	/** Stored order at the given status with one history entry per status reached; link on record and PRINT_READY entry. */
 	private OrderRecord orderAt(OrderStatus status, String link) {
 		OrderRecord r = new OrderRecord(incoming());
 		r.setId(ORDER_ID);
@@ -158,8 +155,6 @@ class OrderServiceImplPrintFilesUrlTest {
 		return prefix + "a".repeat(length - prefix.length());
 	}
 
-	// --- changeStatus: accepting the link ---
-
 	@Test
 	void linkIsStoredOnOrderAndPrintReadyHistoryEntryWhenMovingFromDesign() {
 		orderAt(OrderStatus.DESIGN, null);
@@ -185,7 +180,6 @@ class OrderServiceImplPrintFilesUrlTest {
 		assertThat(dto.getPrintFilesUrl()).isEqualTo("https://drive.google.com/file/d/xyz/view");
 	}
 
-	/** Outline rows {}, {"printFilesUrl": null} (both reach the service as null), "" and "   ". */
 	@ParameterizedTest
 	@NullAndEmptySource
 	@ValueSource(strings = {"   "})
@@ -227,8 +221,6 @@ class OrderServiceImplPrintFilesUrlTest {
 
 		assertThat(dto.getStatus()).isEqualTo(OrderStatus.PRINT_READY);
 	}
-
-	// --- changeStatus: rejecting invalid values ---
 
 	@ParameterizedTest
 	@ValueSource(strings = {
@@ -299,8 +291,6 @@ class OrderServiceImplPrintFilesUrlTest {
 		assertThat(order.getStatus()).isEqualTo(OrderStatus.DESIGN);
 	}
 
-	// --- changeStatus: other transitions ---
-
 	@ParameterizedTest
 	@EnumSource(value = OrderStatus.class, names = {"PRINT_READY", "PRINTING", "SEWING", "SHIP_READY", "SHIPPED"})
 	void nonEmptyLinkOnTransitionNotLandingOnPrintReadyReturns400(OrderStatus from) {
@@ -368,8 +358,6 @@ class OrderServiceImplPrintFilesUrlTest {
 		assertThat(dto.getPostalService()).isEqualTo("post");
 	}
 
-	// --- Always-present null key (service-produced OrderDTOs) ---
-
 	@Test
 	void orderDtoAlwaysContainsThePrintFilesUrlKeyOnEveryServiceResponse() {
 		orderAt(OrderStatus.DESIGN, null);
@@ -389,8 +377,6 @@ class OrderServiceImplPrintFilesUrlTest {
 			assertThat(node.get("printFilesUrl").isNull()).isTrue();
 		}
 	}
-
-	// --- Visibility ---
 
 	@ParameterizedTest
 	@ValueSource(strings = {"company_admin", "manager", "manufacturer"})
@@ -415,13 +401,6 @@ class OrderServiceImplPrintFilesUrlTest {
 		assertThat(dto.getPrintFilesUrl()).isEqualTo("https://example.com/folder");
 	}
 
-	// --- Update and create isolation ---
-
-	/**
-	 * A create/update body as the API receives it: printFilesUrl is not a field of
-	 * OrderRequestDto, so a client-sent value is dropped during deserialization (Boot's
-	 * ObjectMapper ignores unknown properties, as this one does).
-	 */
 	private static OrderRequestDto updateBody(String evilUrl) {
 		ObjectMapper mapper = JsonMapper.builder()
 				.findAndAddModules()
@@ -474,8 +453,6 @@ class OrderServiceImplPrintFilesUrlTest {
 		org.mockito.Mockito.verify(orderRepository).save(captor.capture());
 		assertThat(captor.getValue().getPrintFilesUrl()).isNull();
 	}
-
-	// --- Edit endpoint (service part) ---
 
 	@Test
 	void adminSetsTheLinkOnAnOrderAtPrintReady() {
@@ -558,12 +535,6 @@ class OrderServiceImplPrintFilesUrlTest {
 		assertThat(order.getExecutionStatus()).isEqualTo(OrderExecutionStatus.PAUSED);
 	}
 
-	/**
-	 * SPEC DISCREPANCY: the scenario says 404, but the existing findOrderForCurrentTenant helper
-	 * (TenantGuard) throws AccessDeniedException for a cross-tenant order, which
-	 * GlobalExceptionHandler maps to 403. The test pins the real behaviour: access is denied
-	 * and nothing is changed.
-	 */
 	@Test
 	void editOnAnotherTenantsOrderIsDeniedByTheExistingTenantGuard() {
 		orderAt(OrderStatus.PRINTING, OLD);
@@ -579,7 +550,6 @@ class OrderServiceImplPrintFilesUrlTest {
 
 	@Test
 	void editOnASoftDeletedOrderReturns404() {
-		// @SQLRestriction("deleted = false") makes findById return empty for soft-deleted rows
 		when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.editPrintFilesUrl(ORDER_ID, editDto(NEW)))

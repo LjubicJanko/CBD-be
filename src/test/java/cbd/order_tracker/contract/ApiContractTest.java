@@ -229,7 +229,7 @@ class ApiContractTest {
 			"id", "name", "description", "note", "internalNote", "plannedEndingDate", "deadlineStatus", "pausingComment", "status",
 			"priority", "executionStatus", "trackingId", "statusHistory", "payments", "legalEntity",
 			"acquisitionCost", "salePrice", "salePriceWithTax", "priceDifference", "amountPaid", "amountLeftToPay",
-			"postalCode", "postalService", "printFilesUrl", "contactInfo", "extension");
+			"postalCode", "postalService", "printFilesUrl", "contactInfo", "extension", "customerOrder", "customOrder");
 	private static final Set<String> HISTORY_KEYS = Set.of(
 			"id", "status", "executionStatus", "previousExecutionStatus", "closingComment", "creationTime", "user",
 			"postalCode", "postalService", "printFilesUrl", "eventType", "relatedOrderNames");
@@ -528,12 +528,12 @@ class ApiContractTest {
 
 	private static final Set<String> OVERVIEW_KEYS = Set.of("id", "name", "description", "plannedEndingDate",
 			"deadlineStatus", "dateWhenMovedToDone", "status", "priority", "executionStatus", "amountLeftToPay",
-			"postalCode", "postalService", "printFilesUrl", "extension");
+			"postalCode", "postalService", "printFilesUrl", "extension", "customerOrder");
 
 	private static OrderOverviewDto overview() {
 		return new OrderOverviewDto(7L, "Dres", "10 kom", LocalDate.parse("2020-01-01"), OrderStatus.DESIGN,
 				OrderPriority.HIGH, OrderExecutionStatus.ACTIVE, null, null, null, BigDecimal.TEN, BigDecimal.TEN,
-				false, BigDecimal.ZERO, false, null);
+				false, BigDecimal.ZERO, false, null, false);
 	}
 
 	@Test
@@ -850,7 +850,8 @@ class ApiContractTest {
 
 		assertThat(keys(body)).isEqualTo(Set.of("id", "trackingId", "name", "description", "plannedEndingDate",
 				"lastUpdatedDate", "status", "legalEntity", "amountLeftToPay", "amountLeftToPayWithTax", "postalCode",
-				"postalService", "extension", "contactInfo", "aliasIds", "dateWhenMovedToDone", "editable"));
+				"postalService", "extension", "contactInfo", "aliasIds", "dateWhenMovedToDone", "editable", "customerOrder",
+				"customOrder", "executionStatus"));
 		assertThat(body.get("dateWhenMovedToDone").isNull()).isTrue();
 	}
 

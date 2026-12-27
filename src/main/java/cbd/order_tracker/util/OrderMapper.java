@@ -96,6 +96,7 @@ public class OrderMapper {
 		dto.setDeadlineStatus(DeadlineStatus.of(orderRecord.getPlannedEndingDate(), orderRecord.getStatus(),
 				orderRecord.getExecutionStatus(), DeadlineStatus.today()));
 		dto.setExtension(orderRecord.getExtension());
+		dto.setCustomerOrder(orderRecord.isCustomerOrder());
 
 		if (isAdmin) {
 			BigDecimal priceForCalculation = orderRecord.isLegalEntity() ? orderRecord.getSalePriceWithTax() : orderRecord.getSalePrice();

@@ -3,6 +3,7 @@ package cbd.order_tracker.service.impl;
 import cbd.order_tracker.exceptions.ResourceNotFound;
 import cbd.order_tracker.exceptions.TenantNotFoundException;
 import cbd.order_tracker.model.Tenant;
+import cbd.order_tracker.model.dto.request.CreateTenantReqDto;
 import cbd.order_tracker.model.dto.response.TenantLogoDto;
 import cbd.order_tracker.repository.RolesRepository;
 import cbd.order_tracker.repository.TenantRepository;
@@ -11,10 +12,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -32,6 +35,18 @@ class PlatformServiceImplTenantLogoTest {
 				mock(RolesRepository.class), mock(PasswordEncoder.class));
 		tenant = new Tenant("Acme", "acme");
 		when(tenantRepository.findBySlug("acme")).thenReturn(Optional.of(tenant));
+	}
+
+	@Test
+	void createTenantIgnoresClientSentFeatures() {
+		when(tenantRepository.save(any(Tenant.class))).thenAnswer(invocation -> invocation.getArgument(0));
+		CreateTenantReqDto dto = new CreateTenantReqDto();
+		dto.setName("Fresh");
+		dto.setSlug("fresh");
+		dto.setFeatures(List.of("custom-order", "reports"));
+
+		assertThat(service.createTenant(dto).getFeatures())
+				.containsExactlyInAnyOrder("orders", "order-extension", "banners");
 	}
 
 	@Test

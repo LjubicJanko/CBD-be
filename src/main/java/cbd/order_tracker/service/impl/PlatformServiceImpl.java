@@ -39,10 +39,9 @@ public class PlatformServiceImpl implements PlatformService {
 	private static final long MAX_LOGO_BYTES = 1024L * 1024L;
 	private static final byte[] PNG_MAGIC = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
 
-	// Slugs that would collide with FE routes or known API path segments.
 	private static final java.util.Set<String> RESERVED_SLUGS = java.util.Set.of(
 			"platform", "login", "dashboard", "profile", "reports", "track",
-			"select-tenant", "order-extension", "api", "public", "banners",
+			"select-tenant", "order-extension", "custom-order", "api", "public", "banners",
 			"orders", "orderextend", "auth", "assets", "static"
 	);
 
@@ -81,7 +80,6 @@ public class PlatformServiceImpl implements PlatformService {
 		if (dto.getSocialLink() != null) {
 			tenant.setSocialLink(dto.getSocialLink().toEntity());
 		}
-		// Backend-owned defaults; any client-supplied features are ignored on create.
 		tenant.setFeatures(Feature.defaultKeys());
 		applyColors(tenant, dto);
 		tenant = tenantRepository.save(tenant);
@@ -112,9 +110,6 @@ public class PlatformServiceImpl implements PlatformService {
 		return new TenantResDto(tenant);
 	}
 
-	// Theme colors, null-vs-omitted like socialLink: an omitted field leaves the
-	// stored color untouched; an explicit null clears it; a value sets it.
-	// Format is enforced by @Pattern on the DTO (6-digit hex); we store uppercase.
 	private void applyColors(Tenant tenant, CreateTenantReqDto dto) {
 		if (dto.isAccentColorProvided()) {
 			tenant.setAccentColor(normalizeColor(dto.getAccentColor()));
@@ -137,10 +132,6 @@ public class PlatformServiceImpl implements PlatformService {
 		return color == null ? null : color.toUpperCase();
 	}
 
-	// An omitted OR explicitly-null `features` field leaves the set untouched
-	// (Jackson invokes the setter for a JSON null too, so `provided` alone can't
-	// distinguish them). To disable every module, send an explicit empty array.
-	// Unknown keys are rejected (400).
 	private void applyFeatures(Tenant tenant, List<String> features, boolean provided) {
 		if (!provided || features == null) {
 			return;
@@ -162,16 +153,12 @@ public class PlatformServiceImpl implements PlatformService {
 	public TenantResDto updateOwnTenant(Long tenantId, UpdateOwnTenantReqDto dto) {
 		Tenant tenant = tenantRepository.findById(tenantId)
 				.orElseThrow(() -> new TenantNotFoundException("Tenant not found"));
-		// Self-service: name + socialLink only. Slug and active are intentionally not touched.
 		tenant.setName(dto.getName());
 		applySocialLink(tenant, dto.getSocialLink(), dto.isSocialLinkProvided());
 		tenant = tenantRepository.save(tenant);
 		return new TenantResDto(tenant);
 	}
 
-	// Null-vs-omitted: socialLink explicitly present (even as null) is applied — a non-null
-	// object sets/replaces, an explicit null clears; an omitted field (not provided) leaves
-	// the existing link untouched.
 	private void applySocialLink(Tenant tenant, SocialLinkDto socialLink, boolean provided) {
 		if (provided) {
 			tenant.setSocialLink(socialLink != null ? socialLink.toEntity() : null);

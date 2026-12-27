@@ -1,6 +1,7 @@
 package cbd.order_tracker.config;
 
 import cbd.order_tracker.service.impl.CustomUserDetailsService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -15,6 +16,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 @Configuration
 @EnableWebSecurity
@@ -24,11 +26,21 @@ public class SecurityConfiguration {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final AuthenticationProvider authenticationProvider;
 
+    private final List<String> additionalOrigins;
+
     public SecurityConfiguration(
             CustomUserDetailsService customUserDetailsService,
             JwtAuthenticationFilter jwtAuthenticationFilter,
-            AuthenticationProvider authenticationProvider
+            AuthenticationProvider authenticationProvider,
+            @Value("${app.cors.additional-origins:}") List<String> additionalOrigins
     ) {
+        this.additionalOrigins = additionalOrigins.stream()
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+        if (this.additionalOrigins.stream().anyMatch(origin -> origin.contains("*"))) {
+            throw new IllegalStateException("app.cors.additional-origins accepts exact origins only, without *");
+        }
         this.customUserDetailsService = customUserDetailsService;
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.authenticationProvider = authenticationProvider;
@@ -54,13 +66,13 @@ public class SecurityConfiguration {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of(
+        configuration.setAllowedOrigins(Stream.concat(Stream.of(
                 "http://localhost:5173",
                 "http://192.168.1.14:5173",
                 "https://192.168.1.14:5173",
                 "https://cbd-fe.vercel.app",
                 "https://cbd-fe-ljubicjankos-projects.vercel.app"
-        ));
+        ), additionalOrigins.stream()).toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Tenant-Id"));
 

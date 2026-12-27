@@ -58,6 +58,7 @@ final class NotificationRecipientRules {
 			case EXECUTION_STATUS_CHANGED -> change.actorIsAdmin() && canActOn(privileges, change.currentStatus());
 			case EXTENSIONS_COMBINED -> change.actorIsAdmin() && canActOn(privileges, OrderStatus.PENDING);
 			case ORDER_AT_RISK, ORDER_LATE -> canActOn(privileges, change.currentStatus());
+			case CUSTOMER_ORDER_REQUESTED -> false;
 		};
 	}
 

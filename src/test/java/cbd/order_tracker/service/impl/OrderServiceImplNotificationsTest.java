@@ -20,6 +20,7 @@ import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
 import cbd.order_tracker.repository.TenantRepository;
+import cbd.order_tracker.service.CustomOrderQueryService;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.util.UserUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -50,10 +51,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Order change notifications: the order service reports exactly the notifying changes (with the
- * from/to values and the id of the history row it just wrote), and nothing for a change that fails.
- */
 class OrderServiceImplNotificationsTest {
 
 	private static final Long TENANT_ID = 1L;
@@ -76,7 +73,8 @@ class OrderServiceImplNotificationsTest {
 		userUtil = mock(UserUtil.class);
 		notificationService = mock(NotificationService.class);
 		service = new OrderServiceImpl(userUtil, orderRepository, mock(PaymentRepository.class),
-				historyRepository, tenantRepository, new FeatureGuard(), notificationService);
+				historyRepository, tenantRepository, new FeatureGuard(), notificationService,
+						mock(CustomOrderQueryService.class));
 		tenant = new Tenant("Acme", "acme");
 		tenant.setId(TENANT_ID);
 		tenant.setFeatures(Set.of(Feature.ORDER_EXTENSION.getKey()));
@@ -85,7 +83,6 @@ class OrderServiceImplNotificationsTest {
 		SecurityContextHolder.getContext().setAuthentication(
 				new UsernamePasswordAuthenticationToken("admin1", "pw", List.of()));
 		when(userUtil.getCurrentUserRoles()).thenReturn(Set.of(new Role("company_admin")));
-		// saving assigns ids to new history rows, like the IDENTITY insert does
 		when(orderRepository.save(any(OrderRecord.class))).thenAnswer(i -> {
 			OrderRecord saved = i.getArgument(0);
 			saved.getStatusHistory().stream().filter(h -> h.getId() == null)

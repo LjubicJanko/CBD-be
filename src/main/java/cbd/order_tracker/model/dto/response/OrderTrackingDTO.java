@@ -1,6 +1,7 @@
 package cbd.order_tracker.model.dto.response;
 
 import cbd.order_tracker.model.ContactInfo;
+import cbd.order_tracker.model.OrderExecutionStatus;
 import cbd.order_tracker.model.OrderRecord;
 import cbd.order_tracker.model.OrderStatus;
 import cbd.order_tracker.model.OrderStatusHistory;
@@ -33,6 +34,9 @@ public class OrderTrackingDTO {
 	private List<String> aliasIds;
 	private LocalDateTime dateWhenMovedToDone;
 	private boolean editable;
+	private boolean customerOrder;
+	private CustomOrderDto customOrder;
+	private OrderExecutionStatus executionStatus;
 
 	public OrderTrackingDTO() {
 	}
@@ -61,6 +65,7 @@ public class OrderTrackingDTO {
 		}
 		this.dateWhenMovedToDone = resolveDateWhenMovedToDone(orderRecord);
 		this.editable = orderRecord.editableByCustomer();
+		this.customerOrder = orderRecord.isCustomerOrder();
 	}
 
 	private static LocalDateTime resolveDateWhenMovedToDone(OrderRecord orderRecord) {

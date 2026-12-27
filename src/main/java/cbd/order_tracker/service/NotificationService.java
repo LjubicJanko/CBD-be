@@ -17,6 +17,8 @@ public interface NotificationService {
 
 	void notifyExtensionRequested(OrderRecord order, Long pendingHistoryId);
 
+	void notifyCustomerOrderRequested(OrderRecord order, Long pendingHistoryId);
+
 	void notifyStatusChanged(OrderRecord order, OrderStatus fromStatus, OrderStatus toStatus, Long newStatusHistoryId);
 
 	void notifyExecutionStatusChanged(OrderRecord order, OrderExecutionStatus fromExecutionStatus,
@@ -36,7 +38,6 @@ public interface NotificationService {
 
 	void delete(Long id);
 
-	/** Deletes the current user's read notifications; only readOnly=true is supported. */
 	void deleteAll(boolean readOnly);
 
 	List<NotificationPreferenceDto> getPreferences();

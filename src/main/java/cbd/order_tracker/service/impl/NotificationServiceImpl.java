@@ -63,6 +63,13 @@ public class NotificationServiceImpl implements NotificationService {
 
 	@Transactional
 	@Override
+	public void notifyCustomerOrderRequested(OrderRecord order, Long pendingHistoryId) {
+		Change change = new Change(NotificationType.CUSTOMER_ORDER_REQUESTED, null, false, null, null, order.getStatus());
+		fanOut(order, change, pendingHistoryId, NotificationActorType.CUSTOMER, null, n -> { });
+	}
+
+	@Transactional
+	@Override
 	public void notifyStatusChanged(OrderRecord order, OrderStatus fromStatus, OrderStatus toStatus, Long newStatusHistoryId) {
 		User actor = UserUtil.getCurrentUser();
 		Change change = new Change(NotificationType.STATUS_CHANGED, actorId(actor), actorIsAdmin(actor),
@@ -199,7 +206,7 @@ public class NotificationServiceImpl implements NotificationService {
 			return Map.of();
 		}
 		Set<Long> orderIds = notifications.stream()
-				.filter(n -> n.getType() == NotificationType.EXTENSION_REQUESTED)
+				.filter(n -> carriesCustomerContact(n.getType()))
 				.map(Notification::getOrderId)
 				.collect(Collectors.toSet());
 		if (orderIds.isEmpty()) {
@@ -211,7 +218,7 @@ public class NotificationServiceImpl implements NotificationService {
 
 	private static NotificationDto withListTimeData(NotificationDto dto, Notification notification,
 			Map<Long, CustomerContactView> contacts) {
-		if (notification.getType() == NotificationType.EXTENSION_REQUESTED) {
+		if (carriesCustomerContact(notification.getType())) {
 			CustomerContactView contact = contacts.get(notification.getOrderId());
 			if (contact != null) {
 				dto.setCustomerName(blankToNull(contact.getFullName()));
@@ -219,6 +226,10 @@ public class NotificationServiceImpl implements NotificationService {
 			}
 		}
 		return dto;
+	}
+
+	private static boolean carriesCustomerContact(NotificationType type) {
+		return type == NotificationType.EXTENSION_REQUESTED || type == NotificationType.CUSTOMER_ORDER_REQUESTED;
 	}
 
 	private static String blankToNull(String value) {

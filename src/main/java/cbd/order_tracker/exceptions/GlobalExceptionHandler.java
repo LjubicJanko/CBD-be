@@ -12,10 +12,14 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.stream.Collectors;
@@ -45,6 +49,44 @@ public class GlobalExceptionHandler {
 	public ProblemDetail handleOrderConflict(RuntimeException exception) {
 		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(409), exception.getMessage());
 		errorDetail.setProperty("description", exception.getMessage());
+		return errorDetail;
+	}
+
+	@ExceptionHandler(TooManyCustomerOrdersException.class)
+	public ProblemDetail handleTooManyCustomerOrders(TooManyCustomerOrdersException exception) {
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(429), exception.getMessage());
+		errorDetail.setProperty("description", exception.getMessage());
+		return errorDetail;
+	}
+
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	public ProblemDetail handleUploadTooLarge(MaxUploadSizeExceededException exception) {
+		String message = "The upload is too large";
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(413), message);
+		errorDetail.setProperty("description", message);
+		return errorDetail;
+	}
+
+	@ExceptionHandler(MultipartException.class)
+	public ProblemDetail handleMalformedMultipart(MultipartException exception) {
+		String message = "The multipart request is malformed";
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(400), message);
+		errorDetail.setProperty("description", message);
+		return errorDetail;
+	}
+
+	@ExceptionHandler(MissingServletRequestPartException.class)
+	public ProblemDetail handleMissingPart(MissingServletRequestPartException exception) {
+		String message = "The part '" + exception.getRequestPartName() + "' is required";
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(400), message);
+		errorDetail.setProperty("description", message);
+		return errorDetail;
+	}
+
+	@ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+	public ProblemDetail handleUnsupportedMediaType(HttpMediaTypeNotSupportedException exception) {
+		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(415), exception.getMessage());
+		errorDetail.setProperty("description", "Unsupported content type");
 		return errorDetail;
 	}
 
@@ -151,10 +193,8 @@ public class GlobalExceptionHandler {
 		return errorDetail;
 	}
 
-	/** Anything without a dedicated handler above is a bug: log it and answer 500. */
 	@ExceptionHandler(Exception.class)
 	public ProblemDetail handleUnexpected(Exception exception) {
-		// TODO send this to an observability tool
 		log.error("Unhandled exception", exception);
 		ProblemDetail errorDetail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(500), exception.getMessage());
 		errorDetail.setProperty("description", "Unknown internal server error.");

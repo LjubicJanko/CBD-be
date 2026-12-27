@@ -19,6 +19,7 @@ import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
 import cbd.order_tracker.repository.TenantRepository;
+import cbd.order_tracker.service.CustomOrderQueryService;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.util.UserUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -71,7 +72,8 @@ class OrderServiceImplExecutionStatusTest {
 		userUtil = mock(UserUtil.class);
 		historyRepository = mock(OrderStatusHistoryRepository.class);
 		service = new OrderServiceImpl(userUtil, orderRepository, mock(PaymentRepository.class),
-				historyRepository, mock(TenantRepository.class), mock(FeatureGuard.class), mock(NotificationService.class));
+				historyRepository, mock(TenantRepository.class), mock(FeatureGuard.class), mock(NotificationService.class),
+						mock(CustomOrderQueryService.class));
 		tenant = new Tenant("Acme", "acme");
 		tenant.setId(TENANT_ID);
 		TenantContext.setSuperadmin(false);
@@ -79,7 +81,6 @@ class OrderServiceImplExecutionStatusTest {
 		SecurityContextHolder.getContext().setAuthentication(
 				new UsernamePasswordAuthenticationToken("tester", "pw", List.of()));
 		when(orderRepository.save(any(OrderRecord.class))).thenAnswer(i -> i.getArgument(0));
-		// background: order 100 with workflow status SEWING and execution status ACTIVE
 		order = storedOrder(ORDER_ID, tenant, ACTIVE);
 	}
 
@@ -100,8 +101,8 @@ class OrderServiceImplExecutionStatusTest {
 		r.setStatus(OrderStatus.SEWING);
 		r.setExecutionStatus(execution);
 		r.setPausingComment("old reason");
-		r.setPlannedEndingDate(java.time.LocalDate.now().plusDays(30)); // dated by default; undated cases opt in
-		r.setStatusHistory(new ArrayList<>()); // drop the constructor's initial workflow row; tests seed their own
+		r.setPlannedEndingDate(java.time.LocalDate.now().plusDays(30));
+		r.setStatusHistory(new ArrayList<>());
 		when(orderRepository.findById(id)).thenReturn(Optional.of(r));
 		when(historyRepository.findByOrderId(id)).thenAnswer(i -> r.getStatusHistory());
 		return r;
@@ -152,7 +153,6 @@ class OrderServiceImplExecutionStatusTest {
 		verify(orderRepository, never()).save(any(OrderRecord.class));
 	}
 
-	// --- Scenario: Company admin unarchives an order and workflow status is preserved
 	@Test
 	void companyAdminUnarchivesOrderAndWorkflowStatusIsPreserved() {
 		orderIs(ARCHIVED);
@@ -164,7 +164,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getStatus()).isEqualTo(OrderStatus.SEWING);
 	}
 
-	// --- Scenario: Superadmin with tenant context unarchives an order
 	@Test
 	void superadminWithTenantContextUnarchivesOrder() {
 		orderIs(ARCHIVED);
@@ -176,7 +175,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getStatus()).isEqualTo(OrderStatus.SEWING);
 	}
 
-	// --- Scenario: Company admin reactivates a canceled order and workflow status is preserved
 	@Test
 	void companyAdminReactivatesCanceledOrderAndWorkflowStatusIsPreserved() {
 		orderIs(CANCELED);
@@ -188,7 +186,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getStatus()).isEqualTo(OrderStatus.SEWING);
 	}
 
-	// --- Scenario: Superadmin with tenant context reactivates a canceled order
 	@Test
 	void superadminWithTenantContextReactivatesCanceledOrder() {
 		orderIs(CANCELED);
@@ -199,7 +196,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getExecutionStatus()).isEqualTo(ACTIVE);
 	}
 
-	// --- Scenario: Admin moves an archived order to a non-ACTIVE status
 	@Test
 	void adminMovesArchivedOrderToPaused() {
 		orderIs(ARCHIVED);
@@ -210,7 +206,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getExecutionStatus()).isEqualTo(PAUSED);
 	}
 
-	// --- Scenario: Admin moves a canceled order to ARCHIVED
 	@Test
 	void adminMovesCanceledOrderToArchived() {
 		orderIs(CANCELED);
@@ -221,7 +216,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getExecutionStatus()).isEqualTo(ARCHIVED);
 	}
 
-	// --- Moving an undated non-ACTIVE order to another non-ACTIVE status never demands a date
 	@Test
 	void adminMovesUndatedCanceledOrderToArchivedWithoutDate() {
 		orderIs(CANCELED);
@@ -233,7 +227,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getExecutionStatus()).isEqualTo(ARCHIVED);
 	}
 
-	// --- Scenario: Admin archives an active order
 	@Test
 	void adminArchivesActiveOrder() {
 		role("company_admin");
@@ -243,7 +236,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getExecutionStatus()).isEqualTo(ARCHIVED);
 	}
 
-	// --- Scenario Outline: Non-admin cannot unarchive or reactivate
 	@ParameterizedTest
 	@CsvSource({"ARCHIVED,manager", "ARCHIVED,manufacturer", "CANCELED,manager", "CANCELED,manufacturer"})
 	void nonAdminCannotUnarchiveOrReactivate(OrderExecutionStatus current, String roleName) {
@@ -252,14 +244,12 @@ class OrderServiceImplExecutionStatusTest {
 
 		assertDeniedAndUnchanged(() -> service.changeExecutionStatus(ORDER_ID, ACTIVE, "", null), current);
 
-		// the 403 body produced by the existing handler
 		ProblemDetail pd = new GlobalExceptionHandler().handleAccessDenied(new AccessDeniedException(DENIED));
 		assertThat(pd.getStatus()).isEqualTo(403);
 		assertThat(pd.getDetail()).isEqualTo(DENIED);
 		assertThat(pd.getProperties().get("description")).isEqualTo("You are not authorized to access this resource");
 	}
 
-	// --- Scenario Outline: Non-admin cannot move a canceled or archived order to another non-ACTIVE status
 	@ParameterizedTest
 	@CsvSource({"ARCHIVED,PAUSED", "ARCHIVED,CANCELED", "CANCELED,PAUSED", "CANCELED,ARCHIVED"})
 	void nonAdminCannotMoveCanceledOrArchivedOrderToAnotherNonActiveStatus(OrderExecutionStatus current,
@@ -270,7 +260,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertDeniedAndUnchanged(() -> service.changeExecutionStatus(ORDER_ID, target, "", null), current);
 	}
 
-	// --- Scenario: Non-admin cannot archive an order
 	@Test
 	void nonAdminCannotArchiveOrder() {
 		role("manager");
@@ -278,7 +267,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertDeniedAndUnchanged(() -> service.changeExecutionStatus(ORDER_ID, ARCHIVED, "", null), ACTIVE);
 	}
 
-	// --- Scenario Outline: Non-admin cannot bypass via /reactivate
 	@ParameterizedTest
 	@EnumSource(value = OrderExecutionStatus.class, names = {"ARCHIVED", "CANCELED"})
 	void nonAdminCannotBypassViaReactivate(OrderExecutionStatus current) {
@@ -288,7 +276,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertDeniedAndUnchanged(() -> service.reactivateOrder(ORDER_ID, null), current);
 	}
 
-	// --- Scenario Outline: Non-admin cannot bypass via /pause
 	@ParameterizedTest
 	@EnumSource(value = OrderExecutionStatus.class, names = {"ARCHIVED", "CANCELED"})
 	void nonAdminCannotBypassViaPause(OrderExecutionStatus current) {
@@ -298,7 +285,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertDeniedAndUnchanged(() -> service.pauseOrder(ORDER_ID, "comment"), current);
 	}
 
-	// --- Scenario: Admin can reactivate an archived order through /reactivate
 	@Test
 	void adminCanReactivateArchivedOrderThroughReactivate() {
 		orderIs(ARCHIVED);
@@ -311,7 +297,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(history.get(history.size() - 1).getClosingComment()).isNull();
 	}
 
-	// --- Scenario: Canceling requires the order-cancel privilege or admin
 	@Test
 	void nonAdminWithOrderCancelPrivilegeCanCancelOrder() {
 		roleWithPrivilege("manager", "order-cancel");
@@ -345,7 +330,6 @@ class OrderServiceImplExecutionStatusTest {
 		verify(orderRepository, never()).save(any(OrderRecord.class));
 	}
 
-	// --- Scenario: ACTIVE to PAUSED and back stays open to non-admins
 	@Test
 	void activeToPausedAndBackStaysOpenToNonAdmins() {
 		role("manufacturer");
@@ -357,7 +341,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(second.getExecutionStatus()).isEqualTo(ACTIVE);
 	}
 
-	// --- Scenario: Same-status call on an archived or canceled order requires admin
 	@ParameterizedTest
 	@CsvSource({"ARCHIVED", "CANCELED"})
 	void sameStatusCallOnArchivedOrCanceledOrderRequiresAdmin(OrderExecutionStatus current) {
@@ -376,10 +359,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getExecutionStatus()).isEqualTo(ACTIVE);
 	}
 
-	// --- Scenario: Order of another tenant returns 404 before any role check
-	// NOTE: in the current code TenantGuard throws AccessDeniedException("Cross-tenant access denied") (403),
-	// not a 404. What this test pins is the spec's actual invariant: the tenant lookup runs first, so the
-	// role-based denial message is never produced and nothing is modified.
 	@Test
 	void orderOfAnotherTenantIsRejectedByTenantLookupBeforeAnyRoleCheck() {
 		Tenant other = new Tenant("Other", "other");
@@ -395,7 +374,6 @@ class OrderServiceImplExecutionStatusTest {
 		verify(userUtil, never()).getCurrentUserRoles();
 	}
 
-	// --- Scenario: Missing order returns 404
 	@Test
 	void missingOrderReturnsNotFound() {
 		role("company_admin");
@@ -405,7 +383,6 @@ class OrderServiceImplExecutionStatusTest {
 				.isInstanceOf(OrderNotFoundException.class);
 	}
 
-	// --- Scenario: Changelog entry for admin unarchive is attributable
 	@Test
 	void changelogEntryForAdminUnarchiveIsAttributable() {
 		orderIs(ARCHIVED);
@@ -428,7 +405,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(entry.getPreviousExecutionStatus()).isEqualTo(ARCHIVED);
 	}
 
-	// --- Scenario: Changelog entry for admin reactivation of a canceled order is attributable
 	@Test
 	void changelogEntryForAdminReactivationOfCanceledOrderIsAttributable() {
 		orderIs(CANCELED);
@@ -445,7 +421,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getStatusHistory().get(1).getPreviousExecutionStatus()).isEqualTo(CANCELED);
 	}
 
-	// --- Scenario: First-ever execution-status row derives previous status ACTIVE
 	@Test
 	void firstEverExecutionStatusRowDerivesPreviousStatusActive() {
 		role("manager");
@@ -458,7 +433,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(newest.getPreviousExecutionStatus()).isEqualTo(ACTIVE);
 	}
 
-	// --- Scenario: Previous execution status is derived across several consecutive transitions
 	@Test
 	void previousExecutionStatusIsDerivedAcrossSeveralConsecutiveTransitions() {
 		role("company_admin");
@@ -479,7 +453,6 @@ class OrderServiceImplExecutionStatusTest {
 						tuple(ACTIVE, ARCHIVED));
 	}
 
-	// --- Scenario: Legacy order archived before execution history existed (accepted limitation)
 	@Test
 	void legacyOrderArchivedBeforeExecutionHistoryExistedDerivesPreviousActive() {
 		orderIs(ARCHIVED);
@@ -492,7 +465,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(entry.getPreviousExecutionStatus()).isEqualTo(ACTIVE);
 	}
 
-	// --- Scenario: Unarchive overwrites pausingComment with the note
 	@Test
 	void unarchiveOverwritesPausingCommentWithTheNote() {
 		orderIs(ARCHIVED);
@@ -505,8 +477,6 @@ class OrderServiceImplExecutionStatusTest {
 		assertThat(dto.getPausingComment()).isEmpty();
 		assertThat(order.getStatusHistory().get(0).getClosingComment()).isEqualTo("old reason");
 	}
-
-	// ---------------------------------------------------------------- planned ending date on pause / reactivate
 
 	private static java.time.LocalDate today() {
 		return cbd.order_tracker.model.DeadlineStatus.today();
@@ -623,8 +593,6 @@ class OrderServiceImplExecutionStatusTest {
 
 		assertDeniedAndUnchanged(() -> service.changeExecutionStatus(ORDER_ID, ACTIVE, "", null), CANCELED);
 	}
-
-	// ---------------------------------------------------------------- restoring an undated order requires a date
 
 	@Test
 	void restoringACanceledOrderWithNoDateRequiresADate() {

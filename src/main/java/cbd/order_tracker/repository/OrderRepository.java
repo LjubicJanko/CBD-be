@@ -57,7 +57,7 @@ public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 	String OVERVIEW_SELECT = "SELECT new cbd.order_tracker.model.dto.response.OrderOverviewDto(" +
 			"o.id, o.name, o.description, o.plannedEndingDate, o.status, o.priority, o.executionStatus, " +
 			"o.dateWhenMovedToDone, o.postalCode, o.postalService, o.salePrice, o.salePriceWithTax, " +
-			"o.legalEntity, o.amountPaid, o.extension, o.printFilesUrl) " +
+			"o.legalEntity, o.amountPaid, o.extension, o.printFilesUrl, o.customerOrder) " +
 			"FROM OrderRecord o ";
 	String OVERVIEW_FILTERS = "(:searchTerm IS NULL OR o.name LIKE %:searchTerm% OR o.description LIKE %:searchTerm%) AND " +
 			"(:statuses IS NULL OR o.status IN :statuses) AND " +
@@ -194,6 +194,10 @@ public interface OrderRepository extends JpaRepository<OrderRecord, Long> {
 
 	@Query("SELECT SUM(" + UNPAID_BALANCE + ") FROM OrderRecord o " + UNPAID_BASE_WHERE)
 	BigDecimal getOutstandingTotal(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to, @Param("tenantId") Long tenantId);
+
+	@Query(value = "SELECT COUNT(*) FROM order_record o WHERE o.tenant_id = :tenantId AND o.customer_order = TRUE " +
+			"AND o.creation_time > :since", nativeQuery = true)
+	long countCustomerOrdersIncludingDeleted(@Param("tenantId") Long tenantId, @Param("since") LocalDateTime since);
 
 	interface CustomerContactView {
 		Long getId();

@@ -80,14 +80,13 @@ class OrderMapperPrintFilesUrlTest {
 		withLink.setPrintFilesUrl(LINK);
 		OrderRecord without = record();
 
-		// entity constructor (searchOrders) and JPQL projection constructor (fetchPageable)
 		List<OrderOverviewDto> rows = List.of(
 				new OrderOverviewDto(withLink),
 				new OrderOverviewDto(without),
 				new OrderOverviewDto(1L, "A", "d", null, OrderStatus.PRINT_READY, null, null, null, null, null,
-						new BigDecimal("100"), new BigDecimal("120"), false, BigDecimal.ZERO, false, LINK),
+						new BigDecimal("100"), new BigDecimal("120"), false, BigDecimal.ZERO, false, LINK, false),
 				new OrderOverviewDto(2L, "B", "d", null, OrderStatus.DESIGN, null, null, null, null, null,
-						new BigDecimal("100"), new BigDecimal("120"), false, BigDecimal.ZERO, false, null));
+						new BigDecimal("100"), new BigDecimal("120"), false, BigDecimal.ZERO, false, null, false));
 
 		for (OrderOverviewDto row : rows) {
 			assertThat(mapper.valueToTree(row).has("printFilesUrl")).isTrue();
@@ -127,7 +126,6 @@ class OrderMapperPrintFilesUrlTest {
 
 	@Test
 	void orderCreateAndUpdateBodyHasNoPrintFilesUrl() {
-		// The link is only set through changeStatus / editPrintFilesUrl, never through the order body.
 		assertThat(hasProperty(OrderRequestDto.class, "printFilesUrl")).isFalse();
 		assertThat(record().getPrintFilesUrl()).isNull();
 	}

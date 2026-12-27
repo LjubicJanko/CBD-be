@@ -12,6 +12,7 @@ import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
 import cbd.order_tracker.repository.TenantRepository;
+import cbd.order_tracker.service.CustomOrderQueryService;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.util.UserUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -34,10 +35,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * The public order-extension and tracking paths: tenant resolution by slug, the feature gate
- * and the tenant-context binding moved here from the controllers.
- */
 class OrderServiceImplPublicExtensionTest {
 
 	private static final long TENANT_ID = 7L;
@@ -52,7 +49,8 @@ class OrderServiceImplPublicExtensionTest {
 		orderRepository = mock(OrderRepository.class);
 		tenantRepository = mock(TenantRepository.class);
 		service = new OrderServiceImpl(mock(UserUtil.class), orderRepository, mock(PaymentRepository.class),
-				mock(OrderStatusHistoryRepository.class), tenantRepository, new FeatureGuard(), mock(NotificationService.class));
+				mock(OrderStatusHistoryRepository.class), tenantRepository, new FeatureGuard(), mock(NotificationService.class),
+				mock(CustomOrderQueryService.class));
 		tenant = new Tenant("Acme", "acme");
 		tenant.setId(TENANT_ID);
 		tenant.setFeatures(Set.of(Feature.ORDER_EXTENSION.getKey()));

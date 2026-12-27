@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 
 /**
  * customerName and customerPhone are read live from the order and only filled for company admins
- * on EXTENSION_REQUESTED notifications; null otherwise.
+ * on EXTENSION_REQUESTED and CUSTOMER_ORDER_REQUESTED notifications; null otherwise.
  */
 @Data
 public class NotificationDto {

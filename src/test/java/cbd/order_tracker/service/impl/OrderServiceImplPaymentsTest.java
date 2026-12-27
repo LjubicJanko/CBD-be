@@ -15,6 +15,7 @@ import cbd.order_tracker.repository.OrderRepository;
 import cbd.order_tracker.repository.OrderStatusHistoryRepository;
 import cbd.order_tracker.repository.PaymentRepository;
 import cbd.order_tracker.repository.TenantRepository;
+import cbd.order_tracker.service.CustomOrderQueryService;
 import cbd.order_tracker.service.NotificationService;
 import cbd.order_tracker.util.UserUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -39,7 +40,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Stale balance fix in updateOrder and the payment amount/date validation on the write paths. */
 class OrderServiceImplPaymentsTest {
 
     private static final Long TENANT_ID = 1L;
@@ -59,7 +59,8 @@ class OrderServiceImplPaymentsTest {
         UserUtil userUtil = mock(UserUtil.class);
         OrderStatusHistoryRepository historyRepository = mock(OrderStatusHistoryRepository.class);
         service = new OrderServiceImpl(userUtil, orderRepository, paymentRepository, historyRepository,
-                mock(TenantRepository.class), mock(FeatureGuard.class), mock(NotificationService.class));
+                mock(TenantRepository.class), mock(FeatureGuard.class), mock(NotificationService.class),
+                mock(CustomOrderQueryService.class));
         tenant = new Tenant("CBD", "cbd");
         tenant.setId(TENANT_ID);
         TenantContext.setSuperadmin(false);
@@ -83,7 +84,6 @@ class OrderServiceImplPaymentsTest {
         return o;
     }
 
-    /** Stored order created through the real constructor, then given the requested paid amount (stale balances). */
     private OrderRecord stored(String salePrice, String acquisitionCost, boolean legalEntity, String amountPaid) {
         OrderRecord r = new OrderRecord(incoming(salePrice, acquisitionCost, legalEntity));
         r.setId(ORDER_ID);
@@ -117,14 +117,11 @@ class OrderServiceImplPaymentsTest {
         return new EditPaymentRequestDto(id, "Marko", amount == null ? null : new BigDecimal(amount), date, PaymentMethod.CASH, null);
     }
 
-    /** Stored order with one existing payment of 100.00 (amountPaid 100.00). */
     private OrderRecord storedWithPayment() {
         OrderRecord order = stored("1000", "600", false, "100");
         order.getPayments().add(payment(PAYMENT_ID, "100.00", LocalDate.parse("2026-09-01")));
         return order;
     }
-
-    // ---- stale balance fix ----
 
     @Test
     void priceEditRecomputesTheStoredBalances() {
@@ -143,12 +140,9 @@ class OrderServiceImplPaymentsTest {
     void nullAmountPaidIsTreatedAsZeroDuringRecompute() {
         stored("1000", "600", false, null);
 
-        // OrderMapper.toDto (pre-existing, out of scope) throws an NPE on a null amountPaid after the order
-        // has already been saved, so only the saved entity is asserted here.
         try {
             service.updateOrder(ORDER_ID, incoming("100", "40", false));
         } catch (NullPointerException expectedFromMapper) {
-            // ignored on purpose
         }
 
         assertThat(savedRecord().getAmountLeftToPay()).isEqualByComparingTo("100.00");
@@ -180,8 +174,6 @@ class OrderServiceImplPaymentsTest {
                 .isEqualByComparingTo(updated.getSalePrice().subtract(updated.getAmountPaid()));
         assertThat(updated.getAmountLeftToPay()).isEqualByComparingTo("1000.00");
     }
-
-    // ---- payment validation ----
 
     @ParameterizedTest
     @CsvSource(value = {"null", "0.00", "-10.00"}, nullValues = "null")
